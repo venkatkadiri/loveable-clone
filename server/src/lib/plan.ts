@@ -1,4 +1,10 @@
-import { inferToDoPhase, type InferPhaseOptions } from "./openai-decision";
+import {
+  runDecisionAgent,
+  type DecisionAgentOptions,
+} from "../agents/decision";
+
+// Re-export the decision agent for unified access
+export * from "../agents/decision";
 
 export type TodoStatus = "pending" | "in_progress" | "completed" | "canceled";
 
@@ -50,13 +56,13 @@ export function isTodoPhase(value: unknown): value is TodoPhase {
 export async function parsePhase(
   value: unknown,
   content: string,
-  options?: InferPhaseOptions,
+  options?: DecisionAgentOptions,
 ): Promise<TodoPhase> {
   if (isTodoPhase(value)) {
     return value;
   }
 
-  return inferToDoPhase(content, options);
+  return runDecisionAgent(content, options);
 }
 
 const STATUS_TRANSITIONS: Record<TodoStatus, TodoStatus[]> = {
@@ -209,6 +215,3 @@ export function parsePlanMessage(content: string): TodoItem[] | null {
   const todos = parseTodos(parsed.todos);
   return todos.length > 0 ? todos : null;
 }
-
-// Re-export OpenAI decision integration for unified access
-export * from "./openai-decision";

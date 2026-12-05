@@ -1,5 +1,10 @@
-import { env } from "../config/env";
-import type { TodoItem, TodoPhase } from "./plan";
+import { env } from "../../config/env";
+import type { TodoItem, TodoPhase } from "../../lib/plan";
+import { DECISION_AGENT_PROMPT } from "./prompt";
+import type {
+  DecisionAgentOptions,
+  DecisionAgentResult,
+} from "./types";
 
 const PLAN_KIND = "plan";
 const TODO_STATUSES = [
@@ -22,15 +27,6 @@ function isTodoPhase(value: unknown): value is TodoPhase {
     typeof value === "string" &&
     (TODO_PHASES as readonly string[]).includes(value)
   );
-}
-
-export const PHASE_QUESTION_INSTRUCTIONS =
-  "Classify this agent task or todo item into the most appropriate development lifecycle phase.";
-
-export interface InferPhaseOptions {
-  model?: string;
-  apiKey?: string;
-  fetchImpl?: typeof fetch;
 }
 
 const PHASE_SCHEMA = {
@@ -72,10 +68,10 @@ function extractOutputText(response: OpenAIResponsesResponse): string | null {
   return null;
 }
 
-export async function inferToDoPhase(
+export async function runDecisionAgent(
   content: string,
-  options?: InferPhaseOptions,
-): Promise<Exclude<TodoPhase, "cancelled">> {
+  options?: DecisionAgentOptions,
+): Promise<DecisionAgentResult> {
   const trimmed = content.trim();
   if (!trimmed) {
     return "build";
@@ -84,7 +80,7 @@ export async function inferToDoPhase(
   const apiKey = options?.apiKey ?? env.OPENAI_API_KEY;
   if (!apiKey.trim()) {
     console.warn(
-      "[OpenAI] OPENAI_API_KEY is not configured. Defaulting phase to 'build'.",
+      "[DecisionAgent] OPENAI_API_KEY is not configured. Defaulting phase to 'build'.",
     );
     return "build";
   }
@@ -100,11 +96,7 @@ export async function inferToDoPhase(
       body: JSON.stringify({
         model: options?.model ?? env.OPENAI_PLANNING_MODEL,
         input: [
-          {
-            role: "system",
-            content:
-              "Return only the lifecycle phase for the task. Design covers architecture, UX/UI, specifications, planning, and visual concepts. Build covers implementation and bug fixes. Review covers testing, verification, code review, polishing, and summary.",
-          },
+          { role: "system", content: DECISION_AGENT_PROMPT },
           { role: "user", content: trimmed },
         ],
         text: {
@@ -141,15 +133,15 @@ export async function inferToDoPhase(
       return decision.phase;
     }
   } catch (error) {
-    console.error("[OpenAI] Failed to classify task phase:", error);
+    console.error("[DecisionAgent] Failed to classify task phase:", error);
   }
 
   return "build";
 }
 
-export async function normalizeToDoWithOpenAI(
+export async function normalizeTodoWithDecisionAgent(
   value: unknown,
-  options?: InferPhaseOptions,
+  options?: DecisionAgentOptions,
 ): Promise<TodoItem | null> {
   if (value == null || typeof value !== "object" || Array.isArray(value)) {
     return null;
@@ -167,7 +159,7 @@ export async function normalizeToDoWithOpenAI(
 
   const resolvedPhase = isTodoPhase(phase)
     ? phase
-    : await inferToDoPhase(content, options);
+    : await runDecisionAgent(content, options);
 
   return {
     content,
@@ -176,23 +168,23 @@ export async function normalizeToDoWithOpenAI(
   };
 }
 
-export async function parseTodosWithOpenAI(
+export async function parseTodosWithDecisionAgent(
   value: unknown,
-  options?: InferPhaseOptions,
+  options?: DecisionAgentOptions,
 ): Promise<TodoItem[]> {
   if (!Array.isArray(value)) {
     return [];
   }
 
   const todos = await Promise.all(
-    value.map((item) => normalizeToDoWithOpenAI(item, options)),
+    value.map((item) => normalizeTodoWithDecisionAgent(item, options)),
   );
   return todos.filter((item): item is TodoItem => Boolean(item));
 }
 
-export async function parsePlanMessageWithOpenAI(
+export async function parsePlanMessageWithDecisionAgent(
   content: string,
-  options?: InferPhaseOptions,
+  options?: DecisionAgentOptions,
 ): Promise<TodoItem[] | null> {
   let parsed: Partial<{ kind: string; todos: unknown[] }>;
 
@@ -206,6 +198,9 @@ export async function parsePlanMessageWithOpenAI(
     return null;
   }
 
-  const todos = await parseTodosWithOpenAI(parsed.todos, options);
+  const todos = await parseTodosWithDecisionAgent(parsed.todos, options);
   return todos.length > 0 ? todos : null;
 }
+
+export * from "./prompt";
+export * from "./types";

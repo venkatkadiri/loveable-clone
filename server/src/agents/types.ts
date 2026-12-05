@@ -1,4 +1,4 @@
-import { TodoItem } from "../lib/plan";
+import type { TodoItem, TodoPhase } from "../lib/plan";
 
 export interface AgentChatMessage {
   role: "user" | "assistant" | "system";
@@ -35,3 +35,12 @@ export interface DesignerResult {
   design: string;
   thread: AgentChatMessage[];
 }
+
+export interface DecisionAgentInput {
+  content: string;
+  model?: string;
+  apiKey?: string;
+  fetchImpl?: typeof fetch;
+}
+
+export type DecisionAgentResult = Exclude<TodoPhase, "cancelled">;
