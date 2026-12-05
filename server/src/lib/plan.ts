@@ -1,11 +1,3 @@
-import {
-  runDecisionAgent,
-  type DecisionAgentOptions,
-} from "../agents/decision";
-
-// Re-export the decision agent for unified access
-export * from "../agents/decision";
-
 export type TodoStatus = "pending" | "in_progress" | "completed" | "canceled";
 
 export interface TodoItem {
@@ -51,18 +43,6 @@ export function isTodoPhase(value: unknown): value is TodoPhase {
   return (
     typeof value === "string" && (PHASES as readonly string[]).includes(value)
   );
-}
-
-export async function parsePhase(
-  value: unknown,
-  content: string,
-  options?: DecisionAgentOptions,
-): Promise<TodoPhase> {
-  if (isTodoPhase(value)) {
-    return value;
-  }
-
-  return runDecisionAgent(content, options);
 }
 
 const STATUS_TRANSITIONS: Record<TodoStatus, TodoStatus[]> = {

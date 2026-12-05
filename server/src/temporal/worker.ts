@@ -23,6 +23,8 @@ export async function main(): Promise<void> {
     taskQueue: env.TEMPORAL_TASK_QUEUE,
     workflowsPath: path.resolve(process.cwd(), "src/temporal/workflows.ts"),
     activities: activities,
+    maxConcurrentActivityTaskExecutions: 4,
+    maxActivitiesPerSecond: 2,
   });
 
   console.log(

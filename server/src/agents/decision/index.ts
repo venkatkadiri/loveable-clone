@@ -69,6 +69,28 @@ export async function runDecisionAgent(
   content: string,
   options?: DecisionAgentOptions,
 ): Promise<DecisionAgentResult> {
+  try {
+    return await requestDecisionPhase(content, options);
+  } catch (error) {
+    console.error("[DecisionAgent] Falling back to build phase:", error);
+    return "build";
+  }
+}
+
+export class DecisionApiError extends Error {
+  constructor(
+    public readonly status: number,
+    message: string,
+  ) {
+    super(message);
+    this.name = "DecisionApiError";
+  }
+}
+
+export async function requestDecisionPhase(
+  content: string,
+  options?: DecisionAgentOptions,
+): Promise<DecisionAgentResult> {
   const trimmed = content.trim();
   if (!trimmed) {
     return "build";
@@ -76,64 +98,55 @@ export async function runDecisionAgent(
 
   const apiKey = options?.apiKey ?? env.OPENAI_API_KEY;
   if (!apiKey.trim()) {
-    console.warn(
-      "[DecisionAgent] OPENAI_API_KEY is not configured. Defaulting phase to 'build'.",
-    );
-    return "build";
+    throw new Error("OPENAI_API_KEY is not configured");
   }
 
-  try {
-    const fetchImpl = options?.fetchImpl ?? fetch;
-    const response = await fetchImpl("https://api.openai.com/v1/responses", {
-      method: "POST",
-      headers: {
-        Authorization: `Bearer ${apiKey}`,
-        "Content-Type": "application/json",
-      },
-      body: JSON.stringify({
-        model: options?.model ?? env.OPENAI_PLANNING_MODEL,
-        input: [
-          { role: "system", content: DECISION_AGENT_PROMPT },
-          { role: "user", content: trimmed },
-        ],
-        text: {
-          format: {
-            type: "json_schema",
-            name: "phase_decision",
-            strict: true,
-            schema: PHASE_SCHEMA,
-          },
+  const fetchImpl = options?.fetchImpl ?? fetch;
+  const response = await fetchImpl("https://api.openai.com/v1/responses", {
+    method: "POST",
+    headers: {
+      Authorization: `Bearer ${apiKey}`,
+      "Content-Type": "application/json",
+    },
+    body: JSON.stringify({
+      model: options?.model ?? env.OPENAI_PLANNING_MODEL,
+      input: [
+        { role: "system", content: DECISION_AGENT_PROMPT },
+        { role: "user", content: trimmed },
+      ],
+      text: {
+        format: {
+          type: "json_schema",
+          name: "phase_decision",
+          strict: true,
+          schema: PHASE_SCHEMA,
         },
-      }),
-    });
+      },
+    }),
+  });
 
-    if (!response.ok) {
-      const errorText = await response.text();
-      throw new Error(
-        `OpenAI Responses API returned ${response.status}: ${errorText}`,
-      );
-    }
-
-    const payload = (await response.json()) as OpenAIResponsesResponse;
-    const outputText = extractOutputText(payload);
-    if (!outputText) {
-      throw new Error("OpenAI Responses API returned no text output.");
-    }
-
-    const decision = JSON.parse(outputText) as { phase?: unknown };
-    if (
-      typeof decision.phase === "string" &&
-      (decision.phase === "design" ||
-        decision.phase === "build" ||
-        decision.phase === "review")
-    ) {
-      return decision.phase;
-    }
-  } catch (error) {
-    console.error("[DecisionAgent] Failed to classify task phase:", error);
+  if (!response.ok) {
+    const errorText = await response.text();
+    throw new DecisionApiError(response.status, errorText);
   }
 
-  return "build";
+  const payload = (await response.json()) as OpenAIResponsesResponse;
+  const outputText = extractOutputText(payload);
+  if (!outputText) {
+    throw new Error("OpenAI Responses API returned no text output.");
+  }
+
+  const decision = JSON.parse(outputText) as { phase?: unknown };
+  if (
+    typeof decision.phase === "string" &&
+    (decision.phase === "design" ||
+      decision.phase === "build" ||
+      decision.phase === "review")
+  ) {
+    return decision.phase;
+  }
+
+  throw new Error("Invalid phase value from Decision API");
 }
 
 export async function normalizeTodoWithDecisionAgent(
