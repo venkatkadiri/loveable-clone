@@ -1,10 +1,7 @@
 import { env } from "../../config/env";
 import type { TodoItem, TodoPhase } from "../../lib/plan";
 import { DECISION_AGENT_PROMPT } from "./prompt";
-import type {
-  DecisionAgentOptions,
-  DecisionAgentResult,
-} from "./types";
+import type { DecisionAgentOptions, DecisionAgentResult } from "./types";
 
 const PLAN_KIND = "plan";
 const TODO_STATUSES = [
