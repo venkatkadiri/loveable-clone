@@ -1,4 +1,4 @@
-import { inferToDoPhase, type InferPhaseOptions } from "./jev";
+import { inferToDoPhase, type InferPhaseOptions } from "./openai-decision";
 
 export type TodoStatus = "pending" | "in_progress" | "completed" | "canceled";
 
@@ -210,5 +210,5 @@ export function parsePlanMessage(content: string): TodoItem[] | null {
   return todos.length > 0 ? todos : null;
 }
 
-// Re-export Jev integration for unified access
-export * from "./jev";
+// Re-export OpenAI decision integration for unified access
+export * from "./openai-decision";

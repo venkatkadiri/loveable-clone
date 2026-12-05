@@ -26,11 +26,15 @@ export const env = {
   NODE_ENV: process.env.NODE_ENV ?? "development",
   OPENAI_API_KEY: process.env.OPENAI_API_KEY ?? "",
   OPENAI_MODEL: (process.env.OPENAI_MODEL ?? "gpt-4o-mini").trim(),
+  OPENAI_PLANNING_MODEL: (
+    process.env.OPENAI_PLANNING_MODEL ??
+    process.env.OPENAI_MODEL ??
+    "gpt-4o-mini"
+  ).trim(),
   OPENAI_REASONING_EFFORT: parseOpenAiReasoningEffort(
     process.env.OPENAI_REASONING_EFFORT,
   ),
   TEMPORAL_ADDRESS: process.env.TEMPORAL_ADDRESS ?? "127.0.0.1:7233",
   TEMPORAL_NAMESPACE: process.env.TEMPORAL_NAMESPACE ?? "default",
   TEMPORAL_TASK_QUEUE: process.env.TEMPORAL_TASK_QUEUE ?? "coding-agent",
-  TYPESAFE_API_KEY: process.env.TYPESAFE_API_KEY ?? "",
 } as const;
