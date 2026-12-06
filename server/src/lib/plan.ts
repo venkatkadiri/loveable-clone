@@ -1,4 +1,9 @@
-export type TodoStatus = "pending" | "in_progress" | "completed" | "canceled";
+import {
+  runDecisionAgent,
+  type DecisionAgentOptions,
+} from "../agents/decision/run";
+
+export type TodoStatus = "pending" | "in_progress" | "completed" | "cancelled";
 
 export interface TodoItem {
   content: string;
@@ -10,7 +15,7 @@ export const PLAN_KIND = "plan";
 
 export interface PlanActivity {
   agent: string;
-  details: string;
+  detail: string;
 }
 export interface PlanMessage {
   todos: TodoItem[];
@@ -21,7 +26,7 @@ export const statuses: readonly TodoStatus[] = [
   "pending",
   "in_progress",
   "completed",
-  "canceled",
+  "cancelled",
 ];
 export type TodoPhase = "design" | "build" | "review" | "cancelled";
 
@@ -48,9 +53,9 @@ export function isTodoPhase(value: unknown): value is TodoPhase {
 const STATUS_TRANSITIONS: Record<TodoStatus, TodoStatus[]> = {
   // graph edges
   pending: ["in_progress"],
-  in_progress: ["completed", "canceled"],
+  in_progress: ["completed", "cancelled"],
   completed: [],
-  canceled: [],
+  cancelled: [],
 };
 
 export function canTransitionStatus(from: TodoStatus, to: TodoStatus): boolean {
@@ -133,10 +138,11 @@ export function isTodoStatus(value: unknown): value is TodoStatus {
   );
 }
 
-export function normalizeToDo(
+export async function normalizeToDo(
   value: unknown,
   defaultPhase: TodoPhase = "build",
-): TodoItem | null {
+  options?: DecisionAgentOptions,
+): Promise<TodoItem | null> {
   if (value == null || typeof value !== "object" || Array.isArray(value)) {
     return null;
   }
@@ -151,21 +157,28 @@ export function normalizeToDo(
     return null;
   }
 
+  const parsedPhase = await parsePhase(phase, content, options);
+
   return {
     content,
     status: isTodoStatus(status) ? status : "pending",
-    phase: isTodoPhase(phase) ? phase : defaultPhase,
+    phase: parsedPhase,
   };
 }
 
-export function parseTodos(value: unknown): TodoItem[] {
+export async function parseTodos(
+  value: unknown,
+  options?: DecisionAgentOptions,
+): Promise<TodoItem[]> {
   if (!Array.isArray(value)) {
     return [];
   }
 
-  return value
-    .map((item) => normalizeToDo(item))
-    .filter((item): item is TodoItem => Boolean(item));
+  const todos = await Promise.all(
+    value.map((item) => normalizeToDo(item, "build", options)),
+  );
+
+  return todos.filter((item): item is TodoItem => Boolean(item));
 }
 
 export function formatPlanForAgent(todos: TodoItem[]): string {
@@ -179,7 +192,10 @@ export function formatPlanForAgent(todos: TodoItem[]): string {
   return ["Current plan:", ...planLines, "", footer].join("\n");
 }
 
-export function parsePlanMessage(content: string): TodoItem[] | null {
+export async function parsePlanMessage(
+  content: string,
+  options?: DecisionAgentOptions,
+): Promise<TodoItem[] | null> {
   let parsed: Partial<PlanMessage>;
 
   try {
@@ -192,6 +208,98 @@ export function parsePlanMessage(content: string): TodoItem[] | null {
     return null;
   }
 
-  const todos = parseTodos(parsed.todos);
+  const todos = await parseTodos(parsed.todos, options);
   return todos.length > 0 ? todos : null;
+}
+
+export function serializePlanMessage(
+  todos: TodoItem[],
+  activity?: PlanActivity | null,
+): string {
+  const payload: PlanMessage = { kind: PLAN_KIND, todos };
+
+  if (activity?.agent && activity.detail) {
+    payload.activity = activity;
+  }
+
+  return JSON.stringify(payload);
+}
+
+export function defaultPlan(prompt: string): TodoItem[] {
+  const request = prompt.trim() || "the app";
+
+  return [
+    {
+      content: `Reason about UX, information architecture, and layout for: ${request}`,
+      status: "in_progress",
+      phase: "design",
+    },
+    {
+      content:
+        "Scaffold the React + Tailwind boilerplate (entry, index.html/CSS) with src/App.tsx default export",
+      status: "pending",
+      phase: "build",
+    },
+    {
+      content:
+        "Add focused UI components under src/components and wire them into App.tsx",
+      status: "pending",
+      phase: "build",
+    },
+    {
+      content:
+        "Implement core interactions, state, and styling polish for the main user flows",
+      status: "pending",
+      phase: "build",
+    },
+    {
+      content:
+        "Review accessibility, responsive layout, and edge cases; fix issues found",
+      status: "pending",
+      phase: "review",
+    },
+    {
+      content: "Verify preview build and summarize what was delivered",
+      status: "pending",
+      phase: "review",
+    },
+  ];
+}
+
+const REVIEW_PHASE_PATTERN =
+  /\b(review|polish|summary|export|verify|preview)\b/i;
+const DESIGN_PHASE_PATTERN =
+  /\b(design|visual|ux|architect|reason|wireframe)\b/i;
+
+export async function inferToDoPhase(
+  content: string,
+  options?: DecisionAgentOptions,
+): Promise<Exclude<TodoPhase, "cancelled">> {
+  try {
+    return await runDecisionAgent(content, options);
+  } catch {
+    const normalized = content.toLowerCase();
+
+    if (REVIEW_PHASE_PATTERN.test(normalized)) {
+      return "review";
+    }
+
+    if (DESIGN_PHASE_PATTERN.test(normalized)) {
+      return "design";
+    }
+
+    return "build";
+  }
+}
+
+export async function parsePhase(
+  value: unknown,
+  content: string,
+  options?: DecisionAgentOptions,
+): Promise<TodoPhase> {
+  if (isTodoPhase(value)) {
+    return value;
+  }
+
+  return inferToDoPhase(content, options);
 }

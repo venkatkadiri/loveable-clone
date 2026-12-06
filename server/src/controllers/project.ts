@@ -31,6 +31,6 @@ export async function createProjectHandler(
   res: Response,
 ): Promise<void> {
   const { message } = req.body as CreateProjectBody;
-  const project = await createProject(message);
-  res.status(201).json({ project });
+  const result = await createProject(message);
+  res.status(201).json(result);
 }

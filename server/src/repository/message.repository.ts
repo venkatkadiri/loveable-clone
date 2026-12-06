@@ -11,9 +11,9 @@ import { AgentChatMessage } from "../agents/types";
 
 export type MessageWithFragments = Message & { fragments: Fragment[] };
 
-function formatLoadedDbContent(content: string): string {
-  const todos = parsePlanMessage(content); // take the message from the db and parse it as todos
-  return todos ? formatPlanForAgent(todos) : content; // if the message is a plan, format it for the agent
+async function formatLoadedDbContent(content: string): Promise<string> {
+  const todos = await parsePlanMessage(content);
+  return todos ? formatPlanForAgent(todos) : content;
 }
 
 export async function findMessagesByProjectId(
@@ -39,13 +39,17 @@ export async function loadMessages(
     take: 5,
   });
 
-  return messages.reverse().map((message) => ({
-    role:
-      message.role === MessageRole.ASSISTANT
-        ? ("assistant" as const)
-        : ("user" as const),
-    content: formatLoadedDbContent(message.content),
-  }));
+  const formattedMessages = await Promise.all(
+    messages.reverse().map(async (message) => ({
+      role:
+        message.role === MessageRole.ASSISTANT
+          ? ("assistant" as const)
+          : ("user" as const),
+      content: await formatLoadedDbContent(message.content),
+    })),
+  );
+
+  return formattedMessages;
 }
 
 type CreateMessageInput = {

@@ -1,5 +1,6 @@
 import { env } from "../../config/env";
 import type { TodoItem, TodoPhase } from "../../lib/plan";
+import { runGuardedAgent } from "../../guardrails/pipeline";
 import { DECISION_AGENT_PROMPT } from "./prompt";
 import type { DecisionAgentOptions, DecisionAgentResult } from "./types";
 
@@ -8,7 +9,7 @@ const TODO_STATUSES = [
   "pending",
   "in_progress",
   "completed",
-  "canceled",
+  "cancelled",
 ] as const;
 const TODO_PHASES = ["design", "build", "review", "cancelled"] as const;
 
@@ -49,6 +50,16 @@ interface OpenAIResponsesResponse {
   }>;
 }
 
+export class DecisionApiError extends Error {
+  constructor(
+    public readonly status: number,
+    message: string,
+  ) {
+    super(message);
+    this.name = "DecisionApiError";
+  }
+}
+
 function extractOutputText(response: OpenAIResponsesResponse): string | null {
   if (typeof response.output_text === "string" && response.output_text.trim()) {
     return response.output_text.trim();
@@ -63,28 +74,6 @@ function extractOutputText(response: OpenAIResponsesResponse): string | null {
   }
 
   return null;
-}
-
-export async function runDecisionAgent(
-  content: string,
-  options?: DecisionAgentOptions,
-): Promise<DecisionAgentResult> {
-  try {
-    return await requestDecisionPhase(content, options);
-  } catch (error) {
-    console.error("[DecisionAgent] Falling back to build phase:", error);
-    return "build";
-  }
-}
-
-export class DecisionApiError extends Error {
-  constructor(
-    public readonly status: number,
-    message: string,
-  ) {
-    super(message);
-    this.name = "DecisionApiError";
-  }
 }
 
 export async function requestDecisionPhase(
@@ -102,7 +91,7 @@ export async function requestDecisionPhase(
   }
 
   const fetchImpl = options?.fetchImpl ?? fetch;
-  const response = await fetchImpl("https://api.openai.com/v1/responses", {
+  const response = await fetchImpl(env.OPENAI_RESPONSES_URL, {
     method: "POST",
     headers: {
       Authorization: `Bearer ${apiKey}`,
@@ -138,15 +127,34 @@ export async function requestDecisionPhase(
 
   const decision = JSON.parse(outputText) as { phase?: unknown };
   if (
-    typeof decision.phase === "string" &&
-    (decision.phase === "design" ||
-      decision.phase === "build" ||
-      decision.phase === "review")
+    decision.phase === "design" ||
+    decision.phase === "build" ||
+    decision.phase === "review"
   ) {
     return decision.phase;
   }
 
   throw new Error("Invalid phase value from Decision API");
+}
+
+export async function runDecisionAgent(
+  content: string,
+  options?: DecisionAgentOptions,
+): Promise<DecisionAgentResult> {
+  try {
+    const guarded = await runGuardedAgent({
+      agentName: "decision",
+      input: content,
+      operation: () => requestDecisionPhase(content, options),
+      expectedShape: (result) =>
+        result === "design" || result === "build" || result === "review",
+    });
+
+    return guarded.result;
+  } catch (error) {
+    console.error("[DecisionAgent] Falling back to build phase:", error);
+    return "build";
+  }
 }
 
 export async function normalizeTodoWithDecisionAgent(

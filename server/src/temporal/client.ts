@@ -48,6 +48,37 @@ export async function startPing(name: string): Promise<string> {
 
   return handle.result();
 }
+
+export async function getWorkflowApproval(workflowId: string) {
+  const client = await connect();
+  const handle = client.workflow.getHandle(workflowId);
+  return handle.query("approvalStatus");
+}
+
+export async function sendWorkflowApproval(
+  workflowId: string,
+  payload: { decision: "approve" | "reject"; reason?: string },
+): Promise<void> {
+  const client = await connect();
+  const handle = client.workflow.getHandle(workflowId);
+  await handle.signal("humanApproval", payload);
+}
+
+export async function startCodeAgentAsync(
+  input: CodeAgentInput,
+): Promise<string> {
+  const client = await connect();
+  const workflowId = `code-agent-${input.projectId}`;
+
+  await client.workflow.start(codeAgentWorkflow, {
+    taskQueue: env.TEMPORAL_TASK_QUEUE,
+    workflowId,
+    args: [input],
+  });
+
+  return workflowId;
+}
+
 export async function main(): Promise<void> {
   const name = process.argv[2] ?? "temporal";
   const result = await startPing(name);

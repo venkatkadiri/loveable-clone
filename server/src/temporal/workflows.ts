@@ -1,4 +1,12 @@
-import { proxyActivities, startChild, uuid4 } from "@temporalio/workflow";
+import {
+  condition,
+  defineQuery,
+  defineSignal,
+  proxyActivities,
+  setHandler,
+  startChild,
+  uuid4,
+} from "@temporalio/workflow";
 import type * as activities from "./activities";
 
 export async function pingWorkflow(name: string): Promise<string> {
@@ -29,6 +37,38 @@ export interface CodeAgentInput {
 }
 
 export async function codeAgentWorkflow(input: CodeAgentInput) {
+  let approval: "pending" | "approved" | "rejected" = "approved";
+  let approvalReason: string | undefined;
+
+  setHandler(approvalQuery, () => ({
+    status: approval,
+    reason: approvalReason,
+  }));
+
+  setHandler(approvalSignal, (payload) => {
+    approval = payload.decision === "approve" ? "approved" : "rejected";
+    approvalReason = payload.reason;
+  });
+
+  const sensitivePattern =
+    /\b(delete|deploy|publish|database|terminal|shell|send email|write file|create file)\b/i;
+
+  if (sensitivePattern.test(input.prompt)) {
+    approval = "pending";
+    await condition(() => approval !== "pending", 24 * 60 * 60 * 1_000);
+
+    const approvalDecision: "pending" | "approved" | "rejected" = approval;
+    if (approvalDecision === "pending") {
+      throw new Error("Sensitive operation approval timed out");
+    }
+
+    if (approvalDecision === "rejected") {
+      throw new Error(
+        approvalReason ?? "Sensitive operation rejected by human approver",
+      );
+    }
+  }
+
   const sandboxUrl = await createSandbox(input.projectId);
   const summary = input.prompt.trim() || "Build a useful product prototype";
 
@@ -79,3 +119,17 @@ export async function decisionAgentWorkflow(input: DecisionAgentWorkflowInput) {
     model: input.model,
   });
 }
+
+export const approvalSignal = defineSignal<
+  [
+    {
+      decision: "approve" | "reject";
+      reason?: string;
+    },
+  ]
+>("humanApproval");
+
+export const approvalQuery = defineQuery<{
+  status: "pending" | "approved" | "rejected";
+  reason?: string;
+}>("approvalStatus");

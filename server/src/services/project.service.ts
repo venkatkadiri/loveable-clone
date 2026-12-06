@@ -6,7 +6,7 @@ import {
   createProjectWithMessage,
 } from "../repository/project.repository";
 import { generateSlug } from "random-word-slugs";
-import { startCodeAgent } from "../temporal/client";
+import { startCodeAgentAsync } from "../temporal/client";
 
 export async function getAllProjects(): Promise<Project[]> {
   return findAllProjects();
@@ -20,12 +20,16 @@ export async function createProject(messageContent: string) {
   const name = generateSlug(3, { format: "kebab" });
   const project = await createProjectWithMessage({ name, messageContent });
 
-  void startCodeAgent({
+  const workflowId = await startCodeAgentAsync({
     projectId: project.id,
     prompt: messageContent,
   }).catch((error) => {
     console.error("Background code agent start failed:", error);
+    return null;
   });
 
-  return project;
+  return {
+    project,
+    workflowId,
+  };
 }

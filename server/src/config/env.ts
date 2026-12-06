@@ -25,6 +25,9 @@ export const env = {
   DATABASE_URL: process.env.DATABASE_URL ?? "",
   NODE_ENV: process.env.NODE_ENV ?? "development",
   OPENAI_API_KEY: process.env.OPENAI_API_KEY ?? "",
+  OPENAI_RESPONSES_URL: (
+    process.env.OPENAI_RESPONSES_URL ?? "https://api.openai.com/v1/responses"
+  ).trim(),
   OPENAI_MODEL: (process.env.OPENAI_MODEL ?? "gpt-4o-mini").trim(),
   OPENAI_PLANNING_MODEL: (
     process.env.OPENAI_PLANNING_MODEL ??

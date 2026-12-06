@@ -2,8 +2,9 @@ import { FileCollection, readSandboxTree } from "../lib/sandbox";
 import { FRAGMENT_TITLE_PROMPT, RESPONSE_PROMPT } from "../lib/prompt";
 import { runLlmPrompt } from "../lib/llm";
 import { ApplicationFailure } from "@temporalio/activity";
-import { DecisionApiError, requestDecisionPhase } from "../agents/decision";
+import { DecisionApiError, requestDecisionPhase } from "../agents/decision/run";
 import type { DecisionAgentResult } from "../agents/decision/types";
+import { runGuardedAgent } from "../guardrails/pipeline";
 
 export { saveResult } from "../repository/message.repository";
 
@@ -17,13 +18,33 @@ export async function loadSandboxFiles(
   return readSandboxTree(projectId);
 }
 export async function generateTitle(summary: string): Promise<string> {
-  const title = await runLlmPrompt(FRAGMENT_TITLE_PROMPT, summary);
-  return title.trim().replace(/["']/g, "").trim().slice(0, 40) ?? "Untitled";
+  const guarded = await runGuardedAgent({
+    agentName: "title",
+    input: summary,
+    operation: async () => {
+      const title = await runLlmPrompt(FRAGMENT_TITLE_PROMPT, summary);
+      return (
+        title.trim().replace(/["']/g, "").trim().slice(0, 40) || "Untitled"
+      );
+    },
+    expectedShape: (result) => typeof result === "string" && result.length > 0,
+  });
+
+  return guarded.result;
 }
 
 export async function generateResponse(summary: string) {
-  const response = await runLlmPrompt(RESPONSE_PROMPT, summary);
-  return response.trim();
+  const guarded = await runGuardedAgent({
+    agentName: "response",
+    input: summary,
+    operation: async () => {
+      const response = await runLlmPrompt(RESPONSE_PROMPT, summary);
+      return response.trim();
+    },
+    expectedShape: (result) => typeof result === "string" && result.length > 0,
+  });
+
+  return guarded.result;
 }
 
 export interface ClassifyPhaseActivityInput {
@@ -35,9 +56,18 @@ export async function classifyPhaseActivity(
   input: ClassifyPhaseActivityInput,
 ): Promise<DecisionAgentResult> {
   try {
-    return await requestDecisionPhase(input.content, {
-      model: input.model,
+    const guarded = await runGuardedAgent({
+      agentName: "decision",
+      input: input.content,
+      operation: () =>
+        requestDecisionPhase(input.content, {
+          model: input.model,
+        }),
+      expectedShape: (result) =>
+        result === "design" || result === "build" || result === "review",
     });
+
+    return guarded.result;
   } catch (error) {
     if (error instanceof DecisionApiError) {
       if ([400, 401, 403].includes(error.status)) {
