@@ -1,0 +1,14 @@
+{
+  "Servers": {
+    "1": {
+      "Name": "Lovable PostgreSQL",
+      "Group": "Servers",
+      "Host": "postgres",
+      "Port": 5432,
+      "MaintenanceDB": "lovablejs",
+      "Username": "vibe",
+      "SSLMode": "prefer",
+      "SavePassword": true
+    }
+  }
+}

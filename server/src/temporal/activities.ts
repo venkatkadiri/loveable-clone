@@ -70,7 +70,7 @@ export async function classifyPhaseActivity(
     return guarded.result;
   } catch (error) {
     if (error instanceof DecisionApiError) {
-      if ([400, 401, 403].includes(error.status)) {
+      if ([400, 401, 403, 404].includes(error.status)) {
         throw ApplicationFailure.nonRetryable(
           error.message,
           "OPENAI_REQUEST_INVALID",

@@ -48,6 +48,22 @@ export async function executeWithCircuitBreaker<T>(
     circuits.set(agentName, circuit);
     return result;
   } catch (error) {
+    const status =
+      typeof error === "object" &&
+      error !== null &&
+      "status" in error &&
+      typeof (error as { status?: unknown }).status === "number"
+        ? (error as { status: number }).status
+        : undefined;
+
+    if (status !== undefined && status >= 400 && status < 500) {
+      circuits.set(agentName, {
+        failureCount: 0,
+        openUntil: 0,
+      });
+      throw error;
+    }
+
     circuit.failureCount += 1;
 
     if (circuit.failureCount >= failureThreshold) {
