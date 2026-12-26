@@ -4,30 +4,49 @@ import {
   defineSignal,
   proxyActivities,
   setHandler,
-  startChild,
   uuid4,
 } from "@temporalio/workflow";
+
 import type * as activities from "./activities";
+import {
+  createAgentBasePayload,
+  emptyPipelineState,
+  type WorkflowAgentMessage,
+  type WorkflowPipelineState,
+} from "./workflow-types";
 
 export async function pingWorkflow(name: string): Promise<string> {
   return `Hello, ${name}!`;
 }
-const { createSandbox, saveResult, generateTitle, generateResponse } =
-  proxyActivities<typeof activities>({
-    startToCloseTimeout: "10 minutes",
-    retry: {
-      maximumAttempts: 3,
-    },
-  });
-
+const {
+  createSandbox,
+  saveResult,
+  generateTitle,
+  generateResponse,
+  loadMessages,
+} = proxyActivities<typeof activities>({
+  startToCloseTimeout: "10 minutes",
+  heartbeatTimeout: "30 seconds",
+  retry: {
+    maximumAttempts: 3,
+  },
+});
 const { classifyPhaseActivity } = proxyActivities<typeof activities>({
   startToCloseTimeout: "30 seconds",
-  scheduleToCloseTimeout: "2 minutes",
+  heartbeatTimeout: "30 seconds",
   retry: {
     initialInterval: "1 second",
     backoffCoefficient: 2,
     maximumInterval: "30 seconds",
     maximumAttempts: 5,
+  },
+});
+
+const { runPlannerActivity, runDecisionActivity } = proxyActivities<typeof activities>({
+  startToCloseTimeout: "10 minutes",
+  heartbeatTimeout: "30 seconds",
+  retry: {
+    maximumAttempts: 3,
   },
 });
 
@@ -69,20 +88,35 @@ export async function codeAgentWorkflow(input: CodeAgentInput) {
     }
   }
 
-  const sandboxUrl = await createSandbox(input.projectId);
-  const summary = input.prompt.trim() || "Build a useful product prototype";
+  const sandboxId = await createSandbox(input.projectId);
+  const previousMessages = await loadMessages(input.projectId);
 
-  let decisionPhase: "design" | "build" | "review" = "build";
+  const thread =
+    previousMessages.length > 0
+      ? previousMessages
+      : [{ role: "user" as const, content: input.prompt }];
 
-  try {
-    const decisionHandle = await startChild(decisionAgentWorkflow, {
-      workflowId: `decision-agent-${input.projectId}-${uuid4()}`,
-      args: [{ content: summary }],
-    });
-    decisionPhase = await decisionHandle.result();
-  } catch {
-    decisionPhase = "build";
-  }
+  let state: WorkflowPipelineState = emptyPipelineState(
+    thread as WorkflowAgentMessage[],
+  );
+
+  const summary =
+    input.prompt.trim() || "Build a useful product prototype";
+
+  state.decisionInput = {
+    content: summary,
+  };
+  state.summary = summary;
+
+  state = await runPlannerActivity(
+    createAgentBasePayload(input, state, sandboxId),
+  );
+
+  state = await runDecisionActivity(
+    createAgentBasePayload(input, state, sandboxId),
+  );
+
+  const decisionPhase = state.decisionPhase ?? "build";
 
   const title = await generateTitle(
     `${summary}\nDecision phase: ${decisionPhase}`,
@@ -94,7 +128,7 @@ export async function codeAgentWorkflow(input: CodeAgentInput) {
     projectId: input.projectId,
     content: response,
     title: title,
-    sandboxUrl: sandboxUrl,
+    sandboxUrl: sandboxId,
     files: {
       "src/App.tsx": `export default function App() {
   return <h1>Placeholder generated app</h1>;

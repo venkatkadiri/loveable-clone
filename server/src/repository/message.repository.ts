@@ -6,7 +6,12 @@ import {
 } from "../../generated/prisma/client";
 import type { FileCollection } from "../lib/sandbox";
 import { prisma } from "../lib/prisma";
-import { formatPlanForAgent, parsePlanMessage } from "../lib/plan";
+import {
+  formatPlanForAgent,
+  parsePlanMessage,
+  serializePlanMessage,
+  TodoItem,
+} from "../lib/plan";
 import { AgentChatMessage } from "../agents/types";
 
 export type MessageWithFragments = Message & { fragments: Fragment[] };
@@ -112,6 +117,34 @@ export async function saveResult(
     },
     include: {
       fragments: true,
+    },
+  });
+}
+
+export async function savePlanMessage(input: {
+  projectId: string;
+  messageId: string;
+  todos: TodoItem[];
+  activity?: { agent: string; detail: string } | null;
+}) {
+  const content = serializePlanMessage(input.todos, input.activity);
+  if (input.messageId) {
+    return prisma.message.update({
+      where: {
+        id: input.messageId,
+      },
+      data: {
+        content,
+      },
+    });
+  }
+
+  return prisma.message.create({
+    data: {
+      projectId: input.projectId,
+      content,
+      role: "ASSISTANT",
+      type: "RESULT",
     },
   });
 }
