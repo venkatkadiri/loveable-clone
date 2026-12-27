@@ -1,0 +1,88 @@
+{{- if .Values.temporal.enabled }}
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: {{ include "lovable.temporalFullname" . }}
+  labels:
+    {{- include "lovable.labels" . | nindent 4 }}
+    app.kubernetes.io/component: temporal
+spec:
+  replicas: 1
+  revisionHistoryLimit: 5
+  selector:
+    matchLabels:
+      {{- include "lovable.selectorLabels" . | nindent 6 }}
+      app.kubernetes.io/component: temporal
+  template:
+    metadata:
+      labels:
+        {{- include "lovable.labels" . | nindent 8 }}
+        app.kubernetes.io/component: temporal
+    spec:
+      automountServiceAccountToken: false
+      terminationGracePeriodSeconds: 60
+      containers:
+        - name: temporal
+          image: {{ printf "%s:%s" .Values.temporal.image.repository .Values.temporal.image.tag | quote }}
+          imagePullPolicy: {{ .Values.temporal.image.pullPolicy }}
+          ports:
+            - name: grpc
+              containerPort: 7233
+              protocol: TCP
+          env:
+            - name: DB
+              value: postgres12
+            - name: DB_PORT
+              value: {{ include "lovable.postgresPort" . | quote }}
+            - name: POSTGRES_SEEDS
+              value: {{ include "lovable.postgresHost" . | quote }}
+            - name: POSTGRES_USER
+              valueFrom:
+                secretKeyRef:
+                  name: {{ include "lovable.temporalSecretName" . }}
+                  key: POSTGRES_USER
+            - name: POSTGRES_PWD
+              valueFrom:
+                secretKeyRef:
+                  name: {{ include "lovable.temporalSecretName" . }}
+                  key: POSTGRES_PWD
+            - name: DBNAME
+              value: {{ .Values.temporal.db.name | quote }}
+            - name: VISIBILITY_DBNAME
+              value: {{ .Values.temporal.db.visibilityName | quote }}
+            - name: SKIP_DB_CREATE
+              value: "true"
+            - name: BIND_ON_IP
+              value: "0.0.0.0"
+            - name: TEMPORAL_ADDRESS
+              value: "127.0.0.1:7233"
+          startupProbe:
+            exec:
+              command:
+                - temporal
+                - operator
+                - cluster
+                - health
+            periodSeconds: 5
+            timeoutSeconds: 5
+            failureThreshold: 60
+          readinessProbe:
+            exec:
+              command:
+                - temporal
+                - operator
+                - cluster
+                - health
+            periodSeconds: 10
+            timeoutSeconds: 5
+            failureThreshold: 6
+          livenessProbe:
+            tcpSocket:
+              port: grpc
+            initialDelaySeconds: 30
+            periodSeconds: 20
+            timeoutSeconds: 5
+            failureThreshold: 5
+          resources:
+            {{- toYaml .Values.temporal.resources | nindent 12 }}
+{{- end }}

@@ -30,7 +30,24 @@ export async function main(): Promise<void> {
   console.log(
     `Temporal worker listening on task queue "${env.TEMPORAL_TASK_QUEUE}" (${env.TEMPORAL_ADDRESS})`,
   );
-  await worker.run();
+
+  const shutdown = () => {
+    try {
+      worker.shutdown();
+    } catch (error) {
+      console.warn("Temporal worker shutdown skipped:", error);
+    }
+  };
+
+  process.once("SIGTERM", shutdown);
+  process.once("SIGINT", shutdown);
+
+  try {
+    await worker.run();
+  } finally {
+    process.off("SIGTERM", shutdown);
+    process.off("SIGINT", shutdown);
+  }
 }
 
 if (process.argv[1] && process.argv[1].endsWith("src/temporal/worker.ts")) {

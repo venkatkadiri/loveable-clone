@@ -1,0 +1,31 @@
+# Local kind/k3d/minikube overrides used by the quick-start in README.md.
+# Build images locally and load them into the cluster before installing.
+image:
+  pullPolicy: Never
+
+migration:
+  image:
+    pullPolicy: Never
+
+# Use ephemeral PostgreSQL for a disposable local demo. Set enabled: true to
+# keep data across pod restarts (kind's default StorageClass supports it).
+postgres:
+  persistence:
+    enabled: false
+
+# Envoy Gateway fronts the API and Temporal UI through Gateway API resources.
+# Install Envoy Gateway and apply deploy/kind/envoy-gateway.yaml first.
+gateway:
+  enabled: true
+
+# Copy this file to values-kind.yaml (gitignored) and add your own OpenAI key,
+# or leave the placeholder and pass --set secrets.openaiApiKey="$OPENAI_API_KEY".
+secrets:
+  openaiApiKey: "replace-with-your-openai-api-key"
+
+# Faster feedback loop while demonstrating KEDA scale-up/scale-down.
+keda:
+  pollingInterval: 5
+  cooldownPeriod: 60
+  advanced:
+    scaleDownStabilizationWindowSeconds: 30

@@ -1,0 +1,227 @@
+# Default values for the LovableJS Helm chart.
+
+nameOverride: ""
+fullnameOverride: ""
+
+image:
+  repository: lovable-server
+  tag: latest
+  pullPolicy: IfNotPresent
+
+imagePullSecrets: []
+
+serviceAccount:
+  create: true
+  name: ""
+  annotations: {}
+
+config:
+  nodeEnv: production
+  apiPort: 3000
+  temporalNamespace: default
+  temporalTaskQueue: coding-agent
+  openaiModel: gpt-4o-mini
+  openaiPlanningModel: gpt-4o-mini
+  openaiResponsesUrl: https://api.openai.com/v1/responses
+  openaiReasoningEffort: medium
+  # Additional non-secret environment variables added to the shared ConfigMap.
+  extraEnv: {}
+
+secrets:
+  # If set, the chart does not create an application Secret. The existing
+  # Secret must contain the keys DATABASE_URL and OPENAI_API_KEY.
+  existingSecret: ""
+  # Optional full Prisma DATABASE_URL override (used when existingSecret is
+  # empty). Takes precedence over externalDatabase.url and the URL built from
+  # the PostgreSQL values. Useful with postgres.auth.existingSecret or for
+  # extra Prisma connection parameters.
+  databaseUrl: ""
+  openaiApiKey: ""
+
+api:
+  replicaCount: 1
+  resources:
+    requests:
+      cpu: 100m
+      memory: 256Mi
+    limits:
+      cpu: 500m
+      memory: 512Mi
+  service:
+    type: ClusterIP
+    port: 80
+  nodeSelector: {}
+  tolerations: []
+  affinity: {}
+
+worker:
+  # Used only when keda.enabled is false. When KEDA is enabled, the ScaledObject
+  # controls the worker replica count between keda.minReplicaCount and maxReplicaCount.
+  replicaCount: 1
+  terminationGracePeriodSeconds: 120
+  resources:
+    requests:
+      cpu: 200m
+      memory: 256Mi
+    limits:
+      cpu: "1"
+      memory: 1Gi
+  nodeSelector: {}
+  tolerations: []
+  affinity: {}
+
+keda:
+  enabled: true
+  pollingInterval: 15
+  cooldownPeriod: 300
+  minReplicaCount: 0
+  maxReplicaCount: 10
+  temporal:
+    # Average backlog per replica before KEDA adds another worker.
+    targetQueueSize: 5
+    # KEDA activates (and scales up from zero) when the backlog is above this value.
+    activationTargetQueueSize: 0
+    # The worker polls the same queue for workflow and activity tasks.
+    queueTypes: workflow,activity
+    # Keeps at least one worker active while workflows are running, even if the
+    # backlog momentarily drops to zero. Requires KEDA with Temporal scaler support
+    # for includeRunningWorkflowCount (KEDA 2.21+). Set false on older KEDA releases
+    # and keep minReplicaCount >= 1 if workflows must not be interrupted.
+    includeRunningWorkflowCount: true
+    unsafeSsl: false
+    # Optional: existing Secret containing a Temporal Cloud API key.
+    apiKeySecret: ""
+    apiKeySecretKey: apiKey
+  advanced:
+    restoreToOriginalReplicaCount: false
+    scaleDownStabilizationWindowSeconds: 300
+
+ingress:
+  enabled: false
+  className: ""
+  annotations: {}
+  hosts:
+    - host: lovable.local
+      paths:
+        - path: /
+          pathType: Prefix
+  tls: []
+
+# Gateway API (Envoy Gateway) routing for the API and Temporal UI. Requires the
+# Gateway API CRDs and a GatewayClass (deploy/kind/envoy-gateway.yaml creates
+# the "eg" GatewayClass used by Envoy Gateway). Routes in other namespaces can
+# attach when allowRoutesFromOtherNamespaces is true.
+gateway:
+  enabled: false
+  className: eg
+  # Defaults to "<fullname>-gateway" when empty.
+  name: ""
+  port: 80
+  allowRoutesFromOtherNamespaces: true
+  annotations: {}
+  labels: {}
+  hosts:
+    api: lovable.local
+    temporalUi: temporal.lovable.local
+
+postgres:
+  enabled: true
+  image:
+    repository: postgres
+    tag: "16-alpine"
+    pullPolicy: IfNotPresent
+  auth:
+    username: vibe
+    password: vibe
+    database: lovablejs
+    # Optional existing Secret with POSTGRES_USER, POSTGRES_PASSWORD and POSTGRES_DB.
+    existingSecret: ""
+  service:
+    port: 5432
+  persistence:
+    enabled: true
+    storageClass: ""
+    accessModes:
+      - ReadWriteOnce
+    size: 5Gi
+  resources:
+    requests:
+      cpu: 100m
+      memory: 256Mi
+    limits:
+      cpu: "1"
+      memory: 1Gi
+
+# Used when postgres.enabled is false.
+externalDatabase:
+  host: ""
+  port: 5432
+  username: ""
+  password: ""
+  database: lovablejs
+  # Optional full Prisma connection string. When set it is used for the
+  # application DATABASE_URL. host/port/username/password/database are still used
+  # by the migration Job, so keep them populated if migration.enabled is true.
+  url: ""
+
+temporal:
+  enabled: true
+  image:
+    repository: temporalio/auto-setup
+    tag: "1.27.3"
+    pullPolicy: IfNotPresent
+  service:
+    type: ClusterIP
+    port: 7233
+  # Required when temporal.enabled is false, e.g.
+  # temporal-frontend.temporal.svc.cluster.local:7233
+  externalAddress: ""
+  db:
+    # With embedded PostgreSQL, the init script creates this role and both databases.
+    # With an external PostgreSQL server, provision them before installing the chart.
+    username: temporal
+    password: temporal
+    name: temporal
+    visibilityName: temporal_visibility
+  resources:
+    requests:
+      cpu: 200m
+      memory: 512Mi
+    limits:
+      cpu: "1"
+      memory: 1Gi
+  ui:
+    enabled: true
+    image:
+      repository: temporalio/ui
+      # 2.58.1+ fixes the CSP (strict-dynamic) that blocks the UI scripts in
+      # Chrome 158+ and leaves the page blank.
+      tag: "2.61.0"
+      pullPolicy: IfNotPresent
+    service:
+      type: ClusterIP
+      port: 8080
+    corsOrigins: "http://localhost:8233,http://127.0.0.1:8233,http://localhost:8080,http://127.0.0.1:8080"
+    resources:
+      requests:
+        cpu: 50m
+        memory: 128Mi
+      limits:
+        cpu: 250m
+        memory: 256Mi
+
+migration:
+  enabled: true
+  image:
+    repository: lovable-migrate
+    tag: latest
+    pullPolicy: IfNotPresent
+  backoffLimit: 3
+  ttlSecondsAfterFinished: 600
+  resources:
+    requests:
+      cpu: 100m
+      memory: 256Mi
+    limits:
+      cpu: 500m
+      memory: 512Mi

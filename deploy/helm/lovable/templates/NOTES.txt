@@ -1,0 +1,48 @@
+LovableJS has been deployed to namespace {{ .Release.Namespace }}.
+
+Components:
+  API Deployment:        {{ include "lovable.apiFullname" . }}
+  Worker Deployment:     {{ include "lovable.workerFullname" . }}
+  Temporal task queue:   {{ .Values.config.temporalTaskQueue }}
+{{- if .Values.keda.enabled }}
+  KEDA ScaledObject:     {{ include "lovable.workerFullname" . }} (min {{ .Values.keda.minReplicaCount }}, max {{ .Values.keda.maxReplicaCount }})
+{{- else }}
+  KEDA scaling:          disabled (worker replicas: {{ .Values.worker.replicaCount }})
+{{- end }}
+
+Check workload status:
+  kubectl -n {{ .Release.Namespace }} get pods,svc
+{{- if .Values.keda.enabled }}
+  kubectl -n {{ .Release.Namespace }} get scaledobject,hpa
+  kubectl -n {{ .Release.Namespace }} describe scaledobject {{ include "lovable.workerFullname" . }}
+{{- end }}
+
+Port-forward the API:
+  kubectl -n {{ .Release.Namespace }} port-forward svc/{{ include "lovable.apiFullname" . }} 3000:{{ .Values.api.service.port }}
+  curl http://localhost:3000/api/health
+{{- if and .Values.temporal.enabled .Values.temporal.ui.enabled }}
+
+Port-forward the Temporal UI:
+  kubectl -n {{ .Release.Namespace }} port-forward svc/{{ include "lovable.temporalUiFullname" . }} 8080:{{ .Values.temporal.ui.service.port }}
+  Open http://localhost:8080
+{{- end }}
+{{- if .Values.ingress.enabled }}
+
+Ingress hosts:
+{{- range .Values.ingress.hosts }}
+  - http{{ if $.Values.ingress.tls }}s{{ end }}://{{ .host }}
+{{- end }}
+{{- end }}
+{{- if .Values.gateway.enabled }}
+
+Gateway API (GatewayClass {{ .Values.gateway.className }}):
+  Gateway: {{ include "lovable.gatewayName" . }} (namespace {{ .Release.Namespace }})
+  API host: {{ .Values.gateway.hosts.api }}
+{{- if and .Values.temporal.enabled .Values.temporal.ui.enabled .Values.gateway.hosts.temporalUi }}
+  Temporal UI host: {{ .Values.gateway.hosts.temporalUi }}
+{{- end }}
+  Port-forward the Envoy proxy Service for this Gateway:
+    kubectl -n envoy-gateway-system port-forward svc/$(kubectl -n envoy-gateway-system get svc -l gateway.envoyproxy.io/owning-gateway-name={{ include "lovable.gatewayName" . }} -o jsonpath='{.items[0].metadata.name}') 8088:{{ .Values.gateway.port }}
+  Then open http://{{ .Values.gateway.hosts.api }}:8088 (add the hosts to /etc/hosts as 127.0.0.1).
+  On kind the Gateway stays Programmed=False (LoadBalancer has no external address) but still routes traffic.
+{{- end }}

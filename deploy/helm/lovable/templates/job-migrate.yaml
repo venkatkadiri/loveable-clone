@@ -1,0 +1,84 @@
+{{- if .Values.migration.enabled }}
+apiVersion: batch/v1
+kind: Job
+metadata:
+  name: {{ include "lovable.fullname" . }}-migrate
+  labels:
+    {{- include "lovable.labels" . | nindent 4 }}
+    app.kubernetes.io/component: migration
+  annotations:
+    "helm.sh/hook": post-install,post-upgrade
+    "helm.sh/hook-weight": "0"
+    "helm.sh/hook-delete-policy": before-hook-creation
+spec:
+  backoffLimit: {{ .Values.migration.backoffLimit }}
+  ttlSecondsAfterFinished: {{ .Values.migration.ttlSecondsAfterFinished }}
+  template:
+    metadata:
+      labels:
+        {{- include "lovable.labels" . | nindent 8 }}
+        app.kubernetes.io/component: migration
+    spec:
+      restartPolicy: Never
+      automountServiceAccountToken: false
+      {{- with .Values.imagePullSecrets }}
+      imagePullSecrets:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+      initContainers:
+        - name: wait-for-postgres
+          image: {{ printf "%s:%s" .Values.postgres.image.repository .Values.postgres.image.tag | quote }}
+          imagePullPolicy: {{ .Values.postgres.image.pullPolicy }}
+          command:
+            - sh
+            - -c
+            - |
+              until pg_isready -h "$DB_HOST" -p "$DB_PORT" -U "$DB_USER" -d "$DB_NAME"; do
+                echo "waiting for PostgreSQL at $DB_HOST:$DB_PORT..."
+                sleep 2
+              done
+          env:
+            - name: DB_HOST
+              value: {{ include "lovable.postgresHost" . | quote }}
+            - name: DB_PORT
+              value: {{ include "lovable.postgresPort" . | quote }}
+            - name: DB_USER
+              value: {{ include "lovable.postgresUser" . | quote }}
+            - name: DB_NAME
+              value: {{ include "lovable.postgresDatabase" . | quote }}
+          resources:
+            requests:
+              cpu: 10m
+              memory: 16Mi
+            limits:
+              cpu: 100m
+              memory: 64Mi
+      containers:
+        - name: migrate
+          image: {{ printf "%s:%s" .Values.migration.image.repository .Values.migration.image.tag | quote }}
+          imagePullPolicy: {{ .Values.migration.image.pullPolicy }}
+          args:
+            - --defaultsFile=/workspace/liquibase/liquibase.properties
+            - update
+          env:
+            - name: LIQUIBASE_COMMAND_URL
+              value: {{ printf "jdbc:postgresql://%s:%s/%s" (include "lovable.postgresHost" .) (include "lovable.postgresPort" .) (include "lovable.postgresDatabase" .) | quote }}
+            - name: LIQUIBASE_COMMAND_USERNAME
+              value: {{ include "lovable.postgresUser" . | quote }}
+            - name: LIQUIBASE_COMMAND_PASSWORD
+              {{- if .Values.postgres.enabled }}
+              valueFrom:
+                secretKeyRef:
+                  name: {{ include "lovable.postgresSecretName" . }}
+                  key: POSTGRES_PASSWORD
+              {{- else }}
+              value: {{ .Values.externalDatabase.password | quote }}
+              {{- end }}
+          resources:
+            {{- toYaml .Values.migration.resources | nindent 12 }}
+          securityContext:
+            allowPrivilegeEscalation: false
+            capabilities:
+              drop:
+                - ALL
+{{- end }}

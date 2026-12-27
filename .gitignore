@@ -5,6 +5,8 @@ node_modules/
 .env
 .env.*
 !.env.example
+# Local Helm values containing a real OpenAI key (copy values-kind.example.yaml)
+deploy/helm/lovable/values-kind.yaml
 
 # Build output
 dist/

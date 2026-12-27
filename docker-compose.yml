@@ -62,7 +62,8 @@ services:
       start_period: 40s
 
   temporal-ui:
-    image: temporalio/ui:2.34.0
+    # 2.58.1+ fixes the CSP that leaves the UI blank in Chrome 158+.
+    image: temporalio/ui:2.61.0
     restart: unless-stopped
     depends_on:
       temporal:
