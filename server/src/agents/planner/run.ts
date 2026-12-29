@@ -1,10 +1,14 @@
-import { createAgent } from "langchain";
+import { createAgent, todoListMiddleware } from "langchain";
 import {
   AIMessage,
   HumanMessage,
   SystemMessage,
 } from "@langchain/core/messages";
-import { defaultPlan, TodoItem } from "../../lib/plan";
+import {
+  defaultPlan,
+  parsePlannerTodos,
+  TodoItem,
+} from "../../lib/plan";
 import { appendAgentMessage } from "../shared/handoff";
 import type {
   AgentChatMessage,
@@ -13,13 +17,12 @@ import type {
 } from "../types";
 import { env } from "../../config/env";
 import { getChatModel, hasLlm } from "../../lib/model";
-import { lastAssistantText } from "../shared/langchain";
+import {
+  lastAssistantText,
+  streamAgentValues,
+} from "../shared/langchain";
 import { runGuardedAgent } from "../../guardrails/pipeline";
 import { PLANNER_PROMPT } from "./prompt";
-
-type PlannerStreamState = {
-  messages: unknown[];
-};
 
 function toLangChainMessages(messages: AgentChatMessage[]) {
   return messages.map((message) => {
@@ -27,18 +30,6 @@ function toLangChainMessages(messages: AgentChatMessage[]) {
     if (message.role === "system") return new SystemMessage(message.content);
     return new HumanMessage(message.content);
   });
-}
-
-function streamStateFromChunk(chunk: unknown): PlannerStreamState {
-  if (!chunk || typeof chunk !== "object") return { messages: [] };
-
-  const record = chunk as Record<string, unknown>;
-
-  if (Array.isArray(record.messages)) {
-    return { messages: record.messages };
-  }
-
-  return { messages: [] };
 }
 
 export async function runPlanner(input: PlannerInput): Promise<PlannerResult> {
@@ -71,6 +62,7 @@ export async function runPlanner(input: PlannerInput): Promise<PlannerResult> {
         systemPrompt: PLANNER_PROMPT,
         version: "v1",
         signal: input.signal,
+        middleware: [todoListMiddleware()],
       });
 
       const history = input.thread;
@@ -86,29 +78,25 @@ export async function runPlanner(input: PlannerInput): Promise<PlannerResult> {
         recursionLimit: 12,
       });
 
-      let lastMessages: unknown[] = [];
+      const { messages: lastMessages, todos: lastTodos } =
+        await streamAgentValues(stream, {
+          onProgress: input.inProgress,
+        });
 
-      for await (const chunk of stream) {
-        // Drain the agent stream to reach the final state.
-        input.inProgress?.();
-
-        const { messages } = streamStateFromChunk(chunk);
-
-        lastMessages = messages;
-      }
+      const parsedTodos = await parsePlannerTodos(lastTodos);
 
       const notes =
         lastAssistantText(lastMessages) ||
         "[Hardcoded] Plan created for the project";
 
-      await input.onTodos?.(todos, {
+      await input.onTodos?.(parsedTodos, {
         agent: "planner",
         detail: "Plan created by the agent for the project",
       });
 
       const thread = appendAgentMessage(input.thread, "planner", notes);
 
-      return { notes, todos, thread };
+      return { notes, todos: parsedTodos, thread };
     },
     expectedShape: (result) =>
       typeof result.notes === "string" &&

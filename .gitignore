@@ -54,3 +54,6 @@ Thumbs.db
 
 # Local database data
 .pgdata/
+
+# Generated sandbox project files
+data/

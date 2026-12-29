@@ -42,7 +42,7 @@ const { classifyPhaseActivity } = proxyActivities<typeof activities>({
   },
 });
 
-const { runPlannerActivity, runDecisionActivity } = proxyActivities<typeof activities>({
+const { runPlannerActivity, runDesignerActivity, runBuilderActivity, runDecisionActivity } = proxyActivities<typeof activities>({
   startToCloseTimeout: "10 minutes",
   heartbeatTimeout: "30 seconds",
   retry: {
@@ -111,6 +111,15 @@ export async function codeAgentWorkflow(input: CodeAgentInput) {
   state = await runPlannerActivity(
     createAgentBasePayload(input, state, sandboxId),
   );
+
+  state = await runDesignerActivity(
+    createAgentBasePayload(input, state, sandboxId),
+  );
+
+  state = await runBuilderActivity({
+    ...createAgentBasePayload(input, state, sandboxId),
+    task: "build the full React + tailwind app from the design document",
+  });
 
   state = await runDecisionActivity(
     createAgentBasePayload(input, state, sandboxId),

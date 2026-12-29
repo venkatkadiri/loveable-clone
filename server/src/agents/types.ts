@@ -1,4 +1,5 @@
 import type { TodoItem, TodoPhase } from "../lib/plan";
+import type { FileCollection } from "../lib/sandbox";
 
 export interface AgentChatMessage {
   role: "user" | "assistant" | "system";
@@ -28,12 +29,28 @@ export interface PlannerResult {
 
 export interface DesignerInput extends AgentRunHooks {
   prompt: string;
+  todos: TodoItem[];
   thread: AgentChatMessage[];
 }
 
 export interface DesignerResult {
   design: string;
   thread: AgentChatMessage[];
+}
+
+export interface BuilderInput extends AgentRunHooks {
+  todos: TodoItem[];
+  thread: AgentChatMessage[];
+  sandboxId: string;
+  files: FileCollection;
+  design: string;
+  task: string;
+}
+
+export interface BuilderResult {
+  notes: string;
+  thread: AgentChatMessage[];
+  files: FileCollection;
 }
 
 export interface DecisionAgentInput {

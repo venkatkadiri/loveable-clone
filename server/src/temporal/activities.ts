@@ -11,6 +11,8 @@ export { saveResult } from "../repository/message.repository";
 export { loadMessages } from "../repository/message.repository";
 export {
   runPlannerActivity,
+  runDesignerActivity,
+  runBuilderActivity,
   runDecisionActivity,
 } from "./agent-activities";
 

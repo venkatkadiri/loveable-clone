@@ -1,6 +1,7 @@
 export type GuardrailAgentName =
   | "decision"
   | "planner"
+  | "designer"
   | "builder"
   | "reviewer"
   | "title"

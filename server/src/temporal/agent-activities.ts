@@ -1,4 +1,6 @@
 import { runPlanner } from "../agents/planner/run";
+import { runDesigner } from "../agents/designer/run";
+import { runBuilder } from "../agents/builder/run";
 import type { AgentBasePayload, WorkflowPipelineState } from "./workflow-types";
 import { hasLlm } from "../lib/model";
 import { savePlanMessage } from "../repository/message.repository";
@@ -79,6 +81,113 @@ export async function runPlannerActivity(
     await syncPlan(input.projectId, state, state.todos, {
       agent: "planner",
       detail: "Handed off to designer",
+    });
+
+    return state;
+  });
+}
+
+export async function runDesignerActivity(
+  input: AgentBasePayload,
+): Promise<WorkflowPipelineState> {
+  if (!hasLlm()) {
+    return { ...input.state };
+  }
+
+  return withHeartbeat(async (beat) => {
+    const state = { ...input.state };
+
+    await syncPlan(input.projectId, state, state.todos, {
+      agent: "designer",
+      detail: "designing the ui",
+    });
+
+    const result = await runDesigner({
+      prompt: input.prompt,
+      todos: state.todos,
+      thread: state.thread,
+      signal: cancellationSignal(),
+      inProgress: beat,
+      onTodos: async (_todos, activity) => {
+        if (activity) {
+          await syncPlan(input.projectId, state, state.todos, activity);
+        }
+        beat();
+      },
+    });
+
+    state.thread = result.thread;
+    state.designNotes = result.design;
+
+    // move the design related todos to completed status from in_progress status
+    state.todos = updateTodoStatusForSubagent(
+      state.todos,
+      "design_app",
+      "complete",
+    );
+
+    // move the build related todos to in_progress status from pending status
+    state.todos = updateTodoStatusForSubagent(
+      state.todos,
+      "build_ui",
+      "start",
+    );
+
+    await syncPlan(input.projectId, state, state.todos, {
+      agent: "designer",
+      detail: "design complete. handing off to builder",
+    });
+
+    return state;
+  });
+}
+
+export async function runBuilderActivity(
+  input: AgentBasePayload & { task: string },
+): Promise<WorkflowPipelineState> {
+  if (!hasLlm()) {
+    return { ...input.state };
+  }
+
+  return withHeartbeat(async (beat) => {
+    const state = { ...input.state };
+
+    await syncPlan(input.projectId, state, state.todos, {
+      agent: "builder",
+      detail: "building the app",
+    });
+
+    const result = await runBuilder({
+      sandboxId: input.sandboxId,
+      task: input.task,
+      design: input.state.designNotes,
+      files: input.state.files,
+      thread: input.state.thread,
+      todos: state.todos,
+      signal: cancellationSignal(),
+      inProgress: beat,
+      onTodos: async (_todos, activity) => {
+        if (activity) {
+          await syncPlan(input.projectId, state, state.todos, activity);
+        }
+        beat();
+      },
+    });
+
+    state.thread = result.thread;
+    state.files = result.files;
+    state.builderNotes = result.notes;
+
+    // move the build related todos to completed status from in_progress status
+    state.todos = updateTodoStatusForSubagent(
+      state.todos,
+      "build_ui",
+      "complete",
+    );
+
+    await syncPlan(input.projectId, state, state.todos, {
+      agent: "builder",
+      detail: "builder complete. handing off to reviewer",
     });
 
     return state;

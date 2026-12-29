@@ -1,0 +1,98 @@
+import { createAgent } from "langchain";
+import { getChatModel, hasLlm } from "../../lib/model";
+import type { BuilderInput, BuilderResult } from "../types";
+import { createBuilderTools } from "./tools";
+import { env } from "../../config/env";
+import { BUILDER_PROMPT } from "./prompt";
+import type { FileCollection } from "../../lib/sandbox";
+import {
+  isRecurionLimitExceeded,
+  lastAssistantText,
+  streamAgentValues,
+} from "../shared/langchain";
+import { appendAgentMessage } from "../shared/handoff";
+import { runGuardedAgent } from "../../guardrails/pipeline";
+
+export async function runBuilder(input: BuilderInput): Promise<BuilderResult> {
+  const files: FileCollection = { ...input.files };
+
+  if (!hasLlm()) {
+    return {
+      thread: input.thread,
+      files: input.files,
+      notes: "Created plan using the default plan",
+    };
+  }
+
+  const guarded = await runGuardedAgent({
+    agentName: "builder",
+    input: input.task,
+    operation: async () => {
+      const { terminalTool, readFilesTool, createOrUpdateFilesTool } =
+        createBuilderTools(input.sandboxId, files, () => input.inProgress?.());
+
+      const agent = createAgent({
+        name: "builder",
+        model: getChatModel(env.OPENAI_MODEL, true),
+        tools: [terminalTool, readFilesTool, createOrUpdateFilesTool],
+        systemPrompt: BUILDER_PROMPT,
+        version: "v1",
+        signal: input.signal,
+      });
+
+      const fileListing = Object.keys(files).join(", ") || "[No files]";
+
+      const contextTillNow = `
+    Task:\n${input.task}\n\n
+    Existing Files: ${fileListing}\n\n
+    Design: \n${input.design}\n\n
+    `;
+
+      const agentInput = {
+        messages: [
+          {
+            role: "user",
+            content: contextTillNow,
+          },
+        ],
+      };
+
+      let lastMessages: unknown[] = [];
+
+      try {
+        const stream = await agent.stream(agentInput, {
+          streamMode: "values",
+          recursionLimit: 16,
+        });
+
+        const result = await streamAgentValues(stream, {
+          onProgress: input.inProgress,
+        });
+
+        lastMessages = result.messages;
+      } catch (error) {
+        if (!isRecurionLimitExceeded(error)) {
+          throw error;
+        }
+        input.inProgress?.();
+      }
+
+      const notes =
+        lastAssistantText(lastMessages) ||
+        "[Hardcoded] Builder created the files for the project";
+
+      await input.onTodos?.([], { agent: "builder", detail: notes });
+
+      const thread = appendAgentMessage(input.thread, "builder", notes);
+
+      return { thread, files, notes };
+    },
+    expectedShape: (result) =>
+      typeof result.notes === "string" &&
+      Array.isArray(result.thread) &&
+      typeof result.files === "object" &&
+      result.files !== null,
+  });
+
+  return guarded.result;
+}
