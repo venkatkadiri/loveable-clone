@@ -24,6 +24,7 @@ export const env = {
   API_PORT: Number(process.env.API_PORT) || 3000,
   DATABASE_URL: process.env.DATABASE_URL ?? "",
   NODE_ENV: process.env.NODE_ENV ?? "development",
+  E2B_API_KEY: process.env.E2B_API_KEY ?? "",
   OPENAI_API_KEY: process.env.OPENAI_API_KEY ?? "",
   OPENAI_RESPONSES_URL: (
     process.env.OPENAI_RESPONSES_URL ?? "https://api.openai.com/v1/responses"

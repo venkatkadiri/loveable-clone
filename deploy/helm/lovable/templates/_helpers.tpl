@@ -84,7 +84,7 @@ Component resource names
 {{- end }}
 
 {{/*
-Name of the secret holding DATABASE_URL and OPENAI_API_KEY.
+Name of the secret holding DATABASE_URL, OPENAI_API_KEY, and E2B_API_KEY.
 */}}
 {{- define "lovable.appSecretName" -}}
 {{- if .Values.secrets.existingSecret }}
@@ -215,4 +215,9 @@ env:
       secretKeyRef:
         name: {{ include "lovable.appSecretName" . }}
         key: OPENAI_API_KEY
+  - name: E2B_API_KEY
+    valueFrom:
+      secretKeyRef:
+        name: {{ include "lovable.appSecretName" . }}
+        key: E2B_API_KEY
 {{- end }}

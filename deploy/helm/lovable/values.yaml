@@ -29,7 +29,7 @@ config:
 
 secrets:
   # If set, the chart does not create an application Secret. The existing
-  # Secret must contain the keys DATABASE_URL and OPENAI_API_KEY.
+  # Secret must contain the keys DATABASE_URL, OPENAI_API_KEY, and E2B_API_KEY.
   existingSecret: ""
   # Optional full Prisma DATABASE_URL override (used when existingSecret is
   # empty). Takes precedence over externalDatabase.url and the URL built from
@@ -37,6 +37,7 @@ secrets:
   # extra Prisma connection parameters.
   databaseUrl: ""
   openaiApiKey: ""
+  e2bApiKey: ""
 
 api:
   replicaCount: 1

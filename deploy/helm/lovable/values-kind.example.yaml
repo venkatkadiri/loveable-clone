@@ -18,10 +18,12 @@ postgres:
 gateway:
   enabled: true
 
-# Copy this file to values-kind.yaml (gitignored) and add your own OpenAI key,
-# or leave the placeholder and pass --set secrets.openaiApiKey="$OPENAI_API_KEY".
+# Copy this file to values-kind.yaml (gitignored) and add your own API keys,
+# or leave the placeholders and pass --set secrets.openaiApiKey="$OPENAI_API_KEY"
+# and --set secrets.e2bApiKey="$E2B_API_KEY".
 secrets:
   openaiApiKey: "replace-with-your-openai-api-key"
+  e2bApiKey: "replace-with-your-e2b-api-key"
 
 # Faster feedback loop while demonstrating KEDA scale-up/scale-down.
 keda:

@@ -56,6 +56,7 @@ TEMPORAL_ADDRESS=127.0.0.1:7233
 TEMPORAL_TASK_QUEUE=coding-agent
 
 OPENAI_API_KEY=sk-your-key-here
+E2B_API_KEY=e2b-your-key-here
 OPENAI_MODEL=gpt-4o-mini
 OPENAI_PLANNING_MODEL=gpt-4o-mini
 OPENAI_RESPONSES_URL=https://api.openai.com/v1/responses
@@ -193,16 +194,17 @@ kind load docker-image lovable-server:latest lovable-migrate:latest --name lovab
 ### 5. Install the Helm chart
 
 The real `deploy/helm/lovable/values-kind.yaml` is gitignored because it holds
-the local OpenAI key in `secrets.openaiApiKey`. If your checkout does not have
-one, copy the template and fill in your key:
+local API keys. If your checkout does not have one, copy the template and fill
+in your keys:
 
 ```bash
 cp deploy/helm/lovable/values-kind.example.yaml deploy/helm/lovable/values-kind.yaml
-# edit secrets.openaiApiKey in values-kind.yaml, or pass it on the command line
+# edit secrets.openaiApiKey and secrets.e2bApiKey in values-kind.yaml
 ```
 
 Never commit a real key. Alternatively skip the local file and add
-`--set secrets.openaiApiKey="$OPENAI_API_KEY"` to the install command below.
+`--set secrets.openaiApiKey="$OPENAI_API_KEY"` and
+`--set secrets.e2bApiKey="$E2B_API_KEY"` to the install command below.
 
 ```bash
 helm upgrade --install lovable deploy/helm/lovable \

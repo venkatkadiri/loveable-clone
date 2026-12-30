@@ -27,6 +27,8 @@ be disabled to use external services.
 - Docker for building the two images
 - An OpenAI API key for the planner/LLM features (the app falls back to the
   default plan if no key is configured)
+- An E2B API key for sandbox execution (`secrets.e2bApiKey` or `E2B_API_KEY` in
+  `secrets.existingSecret`)
 
 ## Images
 
@@ -74,8 +76,9 @@ kind load docker-image lovable-server:latest lovable-migrate:latest --name lovab
 
 # 5. Create your local values file (gitignored) from the example and add your key
 cp deploy/helm/lovable/values-kind.example.yaml deploy/helm/lovable/values-kind.yaml
-#    then edit secrets.openaiApiKey, or override with
-#    --set secrets.openaiApiKey="$OPENAI_API_KEY" (never commit a real key)
+#    then edit secrets.openaiApiKey and secrets.e2bApiKey, or override with
+#    --set secrets.openaiApiKey="$OPENAI_API_KEY" --set secrets.e2bApiKey="$E2B_API_KEY"
+#    (never commit a real key)
 helm upgrade --install lovable deploy/helm/lovable \
   --namespace lovable --create-namespace \
   -f deploy/helm/lovable/values-kind.yaml \
@@ -219,7 +222,8 @@ helm upgrade --install lovable deploy/helm/lovable \
   --set externalDatabase.database=lovablejs \
   --set temporal.enabled=false \
   --set temporal.externalAddress=temporal-frontend.temporal.svc.cluster.local:7233 \
-  --set secrets.openaiApiKey="$OPENAI_API_KEY"
+  --set secrets.openaiApiKey="$OPENAI_API_KEY" \
+  --set secrets.e2bApiKey="$E2B_API_KEY"
 ```
 
 - External PostgreSQL must already contain the Lovable schema or be reachable by
@@ -239,7 +243,7 @@ helm upgrade --install lovable deploy/helm/lovable \
 
 By default the chart creates:
 
-- `<release>-app`: `DATABASE_URL` and `OPENAI_API_KEY`
+- `<release>-app`: `DATABASE_URL`, `OPENAI_API_KEY`, and `E2B_API_KEY`
 - `<release>-postgres`: `POSTGRES_USER`, `POSTGRES_PASSWORD`, `POSTGRES_DB`
   (when `postgres.enabled`)
 - `<release>-temporal-db`: `POSTGRES_USER`, `POSTGRES_PWD` (when
@@ -251,7 +255,7 @@ To use your own application Secret:
 --set secrets.existingSecret=my-lovable-secret
 ```
 
-The Secret must contain `DATABASE_URL` and `OPENAI_API_KEY`. For the embedded
+The Secret must contain `DATABASE_URL`, `OPENAI_API_KEY`, and `E2B_API_KEY`. For the embedded
 Postgres StatefulSet you can also set `postgres.auth.existingSecret` with
 `POSTGRES_USER`, `POSTGRES_PASSWORD`, and `POSTGRES_DB`; because Helm cannot read
 that Secret during rendering, also set `secrets.databaseUrl` (or
@@ -263,9 +267,10 @@ that Secret during rendering, also set `secrets.databaseUrl` (or
 | ------------------------------------------------- | ------------------------------------------ | -------------------------------------------------------------------------------------------- |
 | `image.repository` / `image.tag`                  | `lovable-server` / `latest`                | Image used by API and worker                                                                 |
 | `migration.image.repository` / `tag`              | `lovable-migrate` / `latest`               | Liquibase migration image                                                                    |
-| `secrets.existingSecret`                          | `""`                                       | Existing app Secret (`DATABASE_URL`, `OPENAI_API_KEY`)                                       |
+| `secrets.existingSecret`                          | `""`                                       | Existing app Secret (`DATABASE_URL`, `OPENAI_API_KEY`, `E2B_API_KEY`)                        |
 | `secrets.databaseUrl`                             | `""`                                       | Full `DATABASE_URL` override for the generated app Secret                                    |
 | `secrets.openaiApiKey`                            | `""`                                       | Rendered into the generated app Secret                                                       |
+| `secrets.e2bApiKey`                               | `""`                                       | Rendered into the generated app Secret                                                       |
 | `config.temporalTaskQueue`                        | `coding-agent`                             | Temporal queue polled by the worker and watched by KEDA                                      |
 | `config.temporalNamespace`                        | `default`                                  | Temporal namespace                                                                           |
 | `keda.enabled`                                    | `true`                                     | Create the `ScaledObject` (requires KEDA CRDs)                                               |
@@ -297,7 +302,7 @@ node selectors/tolerations/affinity, and image pull secrets.
 
 ```bash
 helm lint deploy/helm/lovable
-helm template lovable deploy/helm/lovable --set secrets.openaiApiKey=test | less
+helm template lovable deploy/helm/lovable --set secrets.openaiApiKey=test --set secrets.e2bApiKey=test | less
 ```
 
 ## Troubleshooting
