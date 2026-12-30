@@ -29,6 +29,7 @@ COPY --from=deps /app/server/generated ./server/generated
 COPY package.json pnpm-workspace.yaml ./
 COPY server/package.json server/tsconfig.json ./server/
 COPY server/src ./server/src
+COPY server/scripts ./server/scripts
 COPY server/prisma ./server/prisma
 COPY server/prisma.config.ts ./server/prisma.config.ts
 

@@ -1,4 +1,8 @@
-import { FileCollection, readSandboxTree } from "../lib/sandbox";
+import {
+  FileCollection,
+  provisionProjectSandbox,
+  readSandboxTree,
+} from "../lib/sandbox";
 import { FRAGMENT_TITLE_PROMPT, RESPONSE_PROMPT } from "../lib/prompt";
 import { runLlmPrompt } from "../lib/llm";
 import { ApplicationFailure } from "@temporalio/activity";
@@ -16,7 +20,10 @@ export {
   runDecisionActivity,
 } from "./agent-activities";
 
-export async function createSandbox(projectId: string) {
+export async function createSandbox(projectId: string): Promise<string> {
+  // Provision or reconnect the project's E2B sandbox before agents run.
+  // Agent file operations are keyed by projectId, so keep returning it here.
+  await provisionProjectSandbox(projectId);
   return projectId;
 }
 
