@@ -9,6 +9,7 @@ import { cancellationSignal, heartbeat } from "@temporalio/activity";
 import { requestDecisionPhase } from "../agents/decision/run";
 import { runGuardedAgent } from "../guardrails/pipeline";
 import { appendAgentMessage } from "../agents/shared/handoff";
+import { readSandboxTree } from "../lib/sandbox";
 
 const HEARTBEAT_INTERVAL_MS = 5_000;
 
@@ -175,7 +176,7 @@ export async function runBuilderActivity(
     });
 
     state.thread = result.thread;
-    state.files = result.files;
+    state.files = await readSandboxTree(input.sandboxId);
     state.builderNotes = result.notes;
 
     // move the build related todos to completed status from in_progress status

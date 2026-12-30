@@ -12,8 +12,13 @@
         "header": [],
         "url": {
           "raw": "{{base_url}}/api/health",
-          "host": ["{{base_url}}"],
-          "path": ["api", "health"]
+          "host": [
+            "{{base_url}}"
+          ],
+          "path": [
+            "api",
+            "health"
+          ]
         }
       },
       "response": []
@@ -25,8 +30,13 @@
         "header": [],
         "url": {
           "raw": "{{base_url}}/api/projects",
-          "host": ["{{base_url}}"],
-          "path": ["api", "projects"]
+          "host": [
+            "{{base_url}}"
+          ],
+          "path": [
+            "api",
+            "projects"
+          ]
         }
       },
       "response": []
@@ -38,8 +48,76 @@
         "header": [],
         "url": {
           "raw": "{{base_url}}/api/projects/{{project_id}}",
-          "host": ["{{base_url}}"],
-          "path": ["api", "projects", "{{project_id}}"]
+          "host": [
+            "{{base_url}}"
+          ],
+          "path": [
+            "api",
+            "projects",
+            "{{project_id}}"
+          ]
+        }
+      },
+      "response": []
+    },
+    {
+      "name": "Create Project",
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "const body = pm.response.json();",
+              "if (body.project?.id) pm.environment.set(\"project_id\", body.project.id);",
+              "if (body.workflowId) pm.environment.set(\"workflow_id\", body.workflowId);"
+            ]
+          }
+        }
+      ],
+      "request": {
+        "method": "POST",
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json",
+            "type": "text"
+          }
+        ],
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"message\": \"Build a todo app with filters\"\n}"
+        },
+        "url": {
+          "raw": "{{base_url}}/api/projects",
+          "host": [
+            "{{base_url}}"
+          ],
+          "path": [
+            "api",
+            "projects"
+          ]
+        },
+        "description": "Creates a project and starts its code-agent workflow. Saves the returned project id and workflow id to the active environment."
+      },
+      "response": []
+    },
+    {
+      "name": "List Project Messages",
+      "request": {
+        "method": "GET",
+        "header": [],
+        "url": {
+          "raw": "{{base_url}}/api/projects/{{project_id}}/messages",
+          "host": [
+            "{{base_url}}"
+          ],
+          "path": [
+            "api",
+            "projects",
+            "{{project_id}}",
+            "messages"
+          ]
         }
       },
       "response": []
@@ -61,9 +139,86 @@
         },
         "url": {
           "raw": "{{base_url}}/api/projects/{{project_id}}/messages",
-          "host": ["{{base_url}}"],
-          "path": ["api", "projects", "{{project_id}}", "messages"]
+          "host": [
+            "{{base_url}}"
+          ],
+          "path": [
+            "api",
+            "projects",
+            "{{project_id}}",
+            "messages"
+          ]
         }
+      },
+      "response": []
+    },
+    {
+      "name": "Get Approval Status",
+      "request": {
+        "method": "GET",
+        "header": [],
+        "url": {
+          "raw": "{{base_url}}/api/approvals/{{workflow_id}}",
+          "host": [
+            "{{base_url}}"
+          ],
+          "path": [
+            "api",
+            "approvals",
+            "{{workflow_id}}"
+          ]
+        },
+        "description": "Returns the current human-approval status for a workflow."
+      },
+      "response": []
+    },
+    {
+      "name": "Submit Approval Decision",
+      "request": {
+        "method": "POST",
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json",
+            "type": "text"
+          }
+        ],
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"decision\": \"approve\",\n  \"reason\": \"Looks good\"\n}"
+        },
+        "url": {
+          "raw": "{{base_url}}/api/approvals/{{workflow_id}}",
+          "host": [
+            "{{base_url}}"
+          ],
+          "path": [
+            "api",
+            "approvals",
+            "{{workflow_id}}"
+          ]
+        },
+        "description": "Signals the workflow approval. decision must be \"approve\" or \"reject\"; reason is optional."
+      },
+      "response": []
+    },
+    {
+      "name": "Get Project Preview",
+      "request": {
+        "method": "GET",
+        "header": [],
+        "url": {
+          "raw": "{{base_url}}/api/preview/{{project_id}}",
+          "host": [
+            "{{base_url}}"
+          ],
+          "path": [
+            "api",
+            "preview",
+            "{{project_id}}"
+          ]
+        },
+        "description": "Compiles the project sandbox files and returns the HTML preview."
       },
       "response": []
     }

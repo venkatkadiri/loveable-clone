@@ -6,6 +6,7 @@ import {
   createProjectWithMessage,
 } from "../repository/project.repository";
 import { generateSlug } from "random-word-slugs";
+import { compileSandbox } from "../lib/sandbox";
 import { startCodeAgentAsync } from "../temporal/client";
 
 export async function getAllProjects(): Promise<Project[]> {
@@ -14,6 +15,17 @@ export async function getAllProjects(): Promise<Project[]> {
 
 export async function getProjectById(id: string): Promise<Project | null> {
   return findProjectById(id);
+}
+
+export async function getProjectPreviewHtml(
+  projectId: string,
+): Promise<string | null> {
+  const project = await findProjectById(projectId);
+  if (!project) {
+    return null;
+  }
+
+  return compileSandbox(projectId);
 }
 
 export async function createProject(messageContent: string) {

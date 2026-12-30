@@ -1,6 +1,7 @@
 import { tool } from "langchain";
 import { z } from "zod";
 import {
+  compileSandboxCheck,
   type FileCollection,
   readSandboxFiles,
   runSandboxCommand,
@@ -15,13 +16,16 @@ const sandboxFileSchema = z.object({
   content: z.string().describe("Full file contents to write."),
 });
 
+type SandboxFile = z.infer<typeof sandboxFileSchema>;
+
 export function createBuilderTools(
   sandboxId: string,
   files: FileCollection,
   onWrite: () => void,
 ) {
   const terminalTool = tool(
-    async ({ command }) => runSandboxCommand(sandboxId, command),
+    async ({ command }: { command: string }) =>
+      runSandboxCommand(sandboxId, command),
     {
       name: "terminal",
       description:
@@ -33,7 +37,7 @@ export function createBuilderTools(
   );
 
   const readFilesTool = tool(
-    async ({ paths }) => {
+    async ({ paths }: { paths: string[] }) => {
       try {
         const files = await readSandboxFiles(sandboxId, paths);
         return files
@@ -62,7 +66,7 @@ export function createBuilderTools(
   );
 
   const createOrUpdateFilesTool = tool(
-    async ({ files: updates }) => {
+    async ({ files: updates }: { files: SandboxFile[] }) => {
       try {
         const batch: FileCollection = {};
         for (const { path: filePath, content } of updates) {
@@ -92,10 +96,26 @@ export function createBuilderTools(
     },
   );
 
+  const compilePreviewTool = tool(
+    async () => compileSandboxCheck(sandboxId),
+    {
+      name: "compilePreview",
+      description:
+        "Bundle the sandbox for browser preview (esbuild + React entry). Returns SUCCESS or COMPILE FAILED with esbuild errors. Use after implementing or fixing files, and fix any reported errors before finishing.",
+      schema: z.object({}),
+    },
+  );
+
   return {
     terminalTool,
     readFilesTool,
     createOrUpdateFilesTool,
-    tools: [terminalTool, readFilesTool, createOrUpdateFilesTool],
+    compilePreviewTool,
+    tools: [
+      terminalTool,
+      readFilesTool,
+      createOrUpdateFilesTool,
+      compilePreviewTool,
+    ],
   };
 }
