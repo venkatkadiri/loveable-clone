@@ -23,7 +23,6 @@ const {
   createSandbox,
   saveResult,
   generateTitle,
-  generateResponse,
   loadMessages,
 } = proxyActivities<typeof activities>({
   startToCloseTimeout: "10 minutes",
@@ -43,7 +42,15 @@ const { classifyPhaseActivity } = proxyActivities<typeof activities>({
   },
 });
 
-const { runPlannerActivity, runDesignerActivity, runBuilderActivity, runDecisionActivity } = proxyActivities<typeof activities>({
+const {
+  runPlannerActivity,
+  runDesignerActivity,
+  runBuilderActivity,
+  runReviewerActivity,
+  runSummaryActivity,
+  finalizePlanActivity,
+  runDecisionActivity,
+} = proxyActivities<typeof activities>({
   startToCloseTimeout: "10 minutes",
   heartbeatTimeout: "30 seconds",
   retry: {
@@ -130,22 +137,28 @@ export async function codeAgentWorkflow(input: CodeAgentInput) {
 
   const decisionPhase = state.decisionPhase ?? "build";
 
-  const title = await generateTitle(
-    `${summary}\nDecision phase: ${decisionPhase}`,
+  if (decisionPhase === "review") {
+    state = await runReviewerActivity(
+      createAgentBasePayload(input, state, sandboxId),
+    );
+  }
+
+  state = await finalizePlanActivity(
+    createAgentBasePayload(input, state, sandboxId),
   );
-  const response = await generateResponse(
-    `${summary}\nDecision phase: ${decisionPhase}`,
+
+  state = await runSummaryActivity(
+    createAgentBasePayload(input, state, sandboxId),
   );
+
+  const title = await generateTitle(state.summary);
   await saveResult({
     projectId: input.projectId,
-    content: response,
+    content: state.summary,
     title: title,
     sandboxUrl: sandboxId,
     files: {
-      "src/App.tsx": `export default function App() {
-  return <h1>Placeholder generated app</h1>;
-}
-`,
+      ...state.files,
     },
   });
 

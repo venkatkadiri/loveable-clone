@@ -51,6 +51,35 @@ export interface BuilderResult {
   notes: string;
   thread: AgentChatMessage[];
   files: FileCollection;
+  todos: TodoItem[];
+}
+
+export interface ReviewerInput extends AgentRunHooks {
+  prompt: string;
+  design: string;
+  builderNotes: string;
+  files: FileCollection;
+  thread: AgentChatMessage[];
+}
+
+export interface ReviewerResult {
+  notes: string;
+  thread: AgentChatMessage[];
+}
+
+export interface SummaryInput extends AgentRunHooks {
+  thread: AgentChatMessage[];
+  filePaths: string[];
+  agentOutputs: {
+    design: string;
+    build: string;
+    review: string;
+  };
+}
+
+export interface SummaryResult {
+  summary: string;
+  thread: AgentChatMessage[];
 }
 
 export interface DecisionAgentInput {

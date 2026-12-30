@@ -1,10 +1,16 @@
 import { runPlanner } from "../agents/planner/run";
 import { runDesigner } from "../agents/designer/run";
 import { runBuilder } from "../agents/builder/run";
+import { runReviewer } from "../agents/reviewer/run";
+import { runSummary } from "../agents/summary/run";
 import type { AgentBasePayload, WorkflowPipelineState } from "./workflow-types";
 import { hasLlm } from "../lib/model";
 import { savePlanMessage } from "../repository/message.repository";
-import { TodoItem, updateTodoStatusForSubagent } from "../lib/plan";
+import {
+  mergeTodoStatusUpdates,
+  TodoItem,
+  updateTodoStatusForSubagent,
+} from "../lib/plan";
 import { cancellationSignal, heartbeat } from "@temporalio/activity";
 import {
   requestDecisionPhase,
@@ -62,7 +68,6 @@ export async function runPlannerActivity(
   }
 
   return withHeartbeat(async (beat) => {
-    const started = Date.now();
     const state = { ...input.state };
 
     const result = await runPlanner({
@@ -81,7 +86,12 @@ export async function runPlannerActivity(
     });
 
     state.thread = result.thread;
-    state.todos = updateTodoStatusForSubagent(state.todos, "design_app", "start"); // move the design related todos to in_progress status from pending status
+    state.todos = result.todos;
+    state.todos = updateTodoStatusForSubagent(
+      state.todos,
+      "design_app",
+      "start",
+    );
 
     await syncPlan(input.projectId, state, state.todos, {
       agent: "planner",
@@ -113,7 +123,10 @@ export async function runDesignerActivity(
       thread: state.thread,
       signal: cancellationSignal(),
       inProgress: beat,
-      onTodos: async (_todos, activity) => {
+      onTodos: async (todos, activity) => {
+        if (todos.length > 0) {
+          state.todos = mergeTodoStatusUpdates(state.todos, todos);
+        }
         if (activity) {
           await syncPlan(input.projectId, state, state.todos, activity);
         }
@@ -171,7 +184,10 @@ export async function runBuilderActivity(
       todos: state.todos,
       signal: cancellationSignal(),
       inProgress: beat,
-      onTodos: async (_todos, activity) => {
+      onTodos: async (todos, activity) => {
+        if (todos.length > 0) {
+          state.todos = mergeTodoStatusUpdates(state.todos, todos);
+        }
         if (activity) {
           await syncPlan(input.projectId, state, state.todos, activity);
         }
@@ -180,7 +196,11 @@ export async function runBuilderActivity(
     });
 
     state.thread = result.thread;
-    state.files = await readSandboxTree(input.sandboxId);
+    state.todos = mergeTodoStatusUpdates(state.todos, result.todos);
+    state.files = {
+      ...result.files,
+      ...(await readSandboxTree(input.sandboxId)),
+    };
     state.builderNotes = result.notes;
 
     // move the build related todos to completed status from in_progress status
@@ -197,6 +217,85 @@ export async function runBuilderActivity(
 
     return state;
   });
+}
+
+export async function runReviewerActivity(
+  input: AgentBasePayload,
+): Promise<WorkflowPipelineState> {
+  if (!hasLlm()) return { ...input.state };
+
+  return withHeartbeat(async (beat) => {
+    const state = { ...input.state };
+    state.todos = updateTodoStatusForSubagent(
+      state.todos,
+      "review_app",
+      "start",
+    );
+    await syncPlan(input.projectId, state, state.todos, {
+      agent: "reviewer",
+      detail: "reviewing the implementation",
+    });
+
+    const result = await runReviewer({
+      prompt: input.prompt,
+      design: state.designNotes,
+      builderNotes: state.builderNotes,
+      files: state.files,
+      thread: state.thread,
+      signal: cancellationSignal(),
+      inProgress: beat,
+    });
+    state.thread = result.thread;
+    state.reviewNotes = result.notes;
+    state.todos = updateTodoStatusForSubagent(
+      state.todos,
+      "review_app",
+      "complete",
+    );
+    await syncPlan(input.projectId, state, state.todos, {
+      agent: "reviewer",
+      detail: "review complete",
+    });
+    return state;
+  });
+}
+
+export async function runSummaryActivity(
+  input: AgentBasePayload,
+): Promise<WorkflowPipelineState> {
+  return withHeartbeat(async (beat) => {
+    const state = { ...input.state };
+    const result = await runSummary({
+      thread: state.thread,
+      filePaths: Object.keys(state.files),
+      agentOutputs: {
+        design: state.designNotes,
+        build: state.builderNotes,
+        review: state.reviewNotes,
+      },
+      signal: cancellationSignal(),
+      inProgress: beat,
+    });
+    state.thread = result.thread;
+    state.summary = result.summary;
+    return state;
+  });
+}
+
+export async function finalizePlanActivity(
+  input: AgentBasePayload,
+): Promise<WorkflowPipelineState> {
+  const state = { ...input.state };
+  state.todos = updateTodoStatusForSubagent(
+    state.todos,
+    "review_app",
+    "complete",
+  );
+  await syncPlan(input.projectId, state, state.todos, {
+    agent: "workflow",
+    detail: "App generation complete",
+  });
+  return state;
 }
 
 export async function runDecisionChoiceActivity(
@@ -219,6 +318,11 @@ export async function runDecisionActivity(
 
   return withHeartbeat(async (beat) => {
     const state = { ...input.state };
+
+    await syncPlan(input.projectId, state, state.todos, {
+      agent: "decision",
+      detail: "classifying the request",
+    });
 
     const guarded = await runGuardedAgent({
       agentName: "decision",
@@ -245,6 +349,11 @@ export async function runDecisionActivity(
       "decision",
       `Decision phase: ${guarded.result}`,
     );
+
+    await syncPlan(input.projectId, state, state.todos, {
+      agent: "decision",
+      detail: `Decision complete. Routing to ${guarded.result}`,
+    });
 
     return state;
   });

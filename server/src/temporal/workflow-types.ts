@@ -12,7 +12,7 @@ export interface WorkflowPipelineState {
   files: Record<string, string>;
   designNotes: string;
   builderNotes: string;
-  reveiwNotes: string;
+  reviewNotes: string;
   summary: string;
   planMessageId?: string;
   decisionInput?: {
@@ -31,7 +31,7 @@ export function emptyPipelineState(
     files: {},
     designNotes: "",
     builderNotes: "",
-    reveiwNotes: "",
+    reviewNotes: "",
     summary: "",
     decisionInput: {
       content: "",

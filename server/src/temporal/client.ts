@@ -1,3 +1,4 @@
+import { randomUUID } from "node:crypto";
 import { Client, Connection } from "@temporalio/client";
 import { env } from "../config/env";
 import { retryWithExponentialBackoff } from "../utils/retry";
@@ -66,9 +67,9 @@ export async function sendWorkflowApproval(
 
 export async function startCodeAgentAsync(
   input: CodeAgentInput,
+  workflowId = createCodeAgentWorkflowId(input.projectId),
 ): Promise<string> {
   const client = await connect();
-  const workflowId = `code-agent-${input.projectId}`;
 
   await client.workflow.start(codeAgentWorkflow, {
     taskQueue: env.TEMPORAL_TASK_QUEUE,
@@ -77,6 +78,10 @@ export async function startCodeAgentAsync(
   });
 
   return workflowId;
+}
+
+export function createCodeAgentWorkflowId(projectId: string): string {
+  return `code-agent-${projectId}-${randomUUID()}`;
 }
 
 export async function main(): Promise<void> {

@@ -1,5 +1,10 @@
-import { createAgent } from "langchain";
+import { createAgent, todoListMiddleware } from "langchain";
 import { getChatModel, hasLlm } from "../../lib/model";
+import {
+  formatPlanForAgent,
+  mergeTodoStatusUpdates,
+  parsePlannerTodos,
+} from "../../lib/plan";
 import type { BuilderInput, BuilderResult } from "../types";
 import { createBuilderTools } from "./tools";
 import { env } from "../../config/env";
@@ -18,6 +23,7 @@ export async function runBuilder(input: BuilderInput): Promise<BuilderResult> {
     return {
       thread: input.thread,
       files: input.files,
+      todos: input.todos,
       notes: "Created plan using the default plan",
     };
   }
@@ -47,7 +53,10 @@ export async function runBuilder(input: BuilderInput): Promise<BuilderResult> {
         systemPrompt: BUILDER_PROMPT,
         version: "v1",
         signal: input.signal,
-        middleware: [createDecisionMiddleware("builder")],
+        middleware: [
+          todoListMiddleware(),
+          createDecisionMiddleware("builder"),
+        ],
       });
 
       const fileListing = Object.keys(input.files).join(", ") || "[No files]";
@@ -56,6 +65,7 @@ export async function runBuilder(input: BuilderInput): Promise<BuilderResult> {
     Task:\n${input.task}\n\n
     Existing Files: ${fileListing}\n\n
     Design: \n${input.design}\n\n
+    ${formatPlanForAgent(input.todos)}
     `;
 
       const agentInput = {
@@ -68,6 +78,7 @@ export async function runBuilder(input: BuilderInput): Promise<BuilderResult> {
       };
 
       let lastMessages: unknown[] = [];
+      let planTodos = input.todos;
 
       try {
         const stream = await agent.stream(agentInput, {
@@ -83,6 +94,11 @@ export async function runBuilder(input: BuilderInput): Promise<BuilderResult> {
         });
 
         lastMessages = result.messages;
+        const streamedTodos = await parsePlannerTodos(result.todos);
+        if (streamedTodos.length > 0) {
+          planTodos = mergeTodoStatusUpdates(input.todos, streamedTodos);
+          await input.onTodos?.(planTodos, null);
+        }
       } catch (error) {
         if (!isRecurionLimitExceeded(error)) {
           throw error;
@@ -94,17 +110,18 @@ export async function runBuilder(input: BuilderInput): Promise<BuilderResult> {
         lastAssistantText(lastMessages) ||
         "[Hardcoded] Builder created the files for the project";
 
-      await input.onTodos?.([], { agent: "builder", detail: notes });
+      await input.onTodos?.(planTodos, { agent: "builder", detail: notes });
 
       const thread = appendAgentMessage(input.thread, "builder", notes);
 
-      return { thread, files: input.files, notes };
+      return { thread, files: input.files, notes, todos: planTodos };
     },
     expectedShape: (result) =>
       typeof result.notes === "string" &&
       Array.isArray(result.thread) &&
       typeof result.files === "object" &&
-      result.files !== null,
+      result.files !== null &&
+      Array.isArray(result.todos),
   });
 
   return guarded.result;

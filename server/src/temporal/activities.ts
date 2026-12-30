@@ -3,7 +3,7 @@ import {
   provisionProjectSandbox,
   readSandboxTree,
 } from "../lib/sandbox";
-import { FRAGMENT_TITLE_PROMPT, RESPONSE_PROMPT } from "../lib/prompt";
+import { FRAGMENT_TITLE_PROMPT } from "../lib/prompt";
 import { runLlmPrompt } from "../lib/llm";
 import { ApplicationFailure } from "@temporalio/activity";
 import { DecisionApiError, requestDecisionPhase } from "../agents/decision/run";
@@ -17,6 +17,9 @@ export {
   runPlannerActivity,
   runDesignerActivity,
   runBuilderActivity,
+  runReviewerActivity,
+  runSummaryActivity,
+  finalizePlanActivity,
   runDecisionActivity,
   runDecisionChoiceActivity,
 } from "./agent-activities";
@@ -47,27 +50,6 @@ export async function generateTitle(summary: string): Promise<string> {
         return (
           title.trim().replace(/["']/g, "").trim().slice(0, 40) || "Untitled"
         );
-      },
-      expectedShape: (result) =>
-        typeof result === "string" && result.length > 0,
-    });
-
-    return guarded.result;
-  });
-}
-
-export async function generateResponse(summary: string) {
-  return withHeartbeat(async (beat) => {
-    beat();
-
-    const guarded = await runGuardedAgent({
-      agentName: "response",
-      input: summary,
-      operation: async () => {
-        beat();
-        const response = await runLlmPrompt(RESPONSE_PROMPT, summary);
-        beat();
-        return response.trim();
       },
       expectedShape: (result) =>
         typeof result === "string" && result.length > 0,

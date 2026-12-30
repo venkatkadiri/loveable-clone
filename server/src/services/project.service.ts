@@ -7,7 +7,10 @@ import {
 } from "../repository/project.repository";
 import { generateSlug } from "random-word-slugs";
 import { compileSandbox } from "../lib/sandbox";
-import { startCodeAgentAsync } from "../temporal/client";
+import {
+  createCodeAgentWorkflowId,
+  startCodeAgentAsync,
+} from "../temporal/client";
 
 export async function getAllProjects(): Promise<Project[]> {
   return findAllProjects();
@@ -32,12 +35,15 @@ export async function createProject(messageContent: string) {
   const name = generateSlug(3, { format: "kebab" });
   const project = await createProjectWithMessage({ name, messageContent });
 
-  const workflowId = await startCodeAgentAsync({
-    projectId: project.id,
-    prompt: messageContent,
-  }).catch((error) => {
-    console.error("Background code agent start failed:", error);
-    return null;
+  const workflowId = createCodeAgentWorkflowId(project.id);
+  void startCodeAgentAsync(
+    {
+      projectId: project.id,
+      prompt: messageContent,
+    },
+    workflowId,
+  ).catch((error) => {
+    console.error("Failed to start code agent workflow:", error);
   });
 
   return {

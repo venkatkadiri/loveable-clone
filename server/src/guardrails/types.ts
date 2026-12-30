@@ -4,8 +4,8 @@ export type GuardrailAgentName =
   | "designer"
   | "builder"
   | "reviewer"
-  | "title"
-  | "response";
+  | "summary"
+  | "title";
 
 export interface GuardrailResult {
   allowed: boolean;
