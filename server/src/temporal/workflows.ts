@@ -8,6 +8,7 @@ import {
 } from "@temporalio/workflow";
 
 import type * as activities from "./activities";
+import { registerDecisionChoiceUpdateHandler } from "./decision-handler";
 import {
   createAgentBasePayload,
   emptyPipelineState,
@@ -56,6 +57,8 @@ export interface CodeAgentInput {
 }
 
 export async function codeAgentWorkflow(input: CodeAgentInput) {
+  registerDecisionChoiceUpdateHandler();
+
   let approval: "pending" | "approved" | "rejected" = "approved";
   let approvalReason: string | undefined;
 

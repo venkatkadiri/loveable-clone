@@ -6,7 +6,11 @@ import { hasLlm } from "../lib/model";
 import { savePlanMessage } from "../repository/message.repository";
 import { TodoItem, updateTodoStatusForSubagent } from "../lib/plan";
 import { cancellationSignal, heartbeat } from "@temporalio/activity";
-import { requestDecisionPhase } from "../agents/decision/run";
+import {
+  requestDecisionPhase,
+  runDecisionChoice,
+} from "../agents/decision/run";
+import type { DecisionChoiceActivityInput } from "../agents/decision/types";
 import { runGuardedAgent } from "../guardrails/pipeline";
 import { appendAgentMessage } from "../agents/shared/handoff";
 import { readSandboxTree } from "../lib/sandbox";
@@ -192,6 +196,19 @@ export async function runBuilderActivity(
     });
 
     return state;
+  });
+}
+
+export async function runDecisionChoiceActivity(
+  input: DecisionChoiceActivityInput,
+): Promise<string> {
+  return withHeartbeat(async (beat) => {
+    beat();
+    const decision = await runDecisionChoice(input.request, {
+      model: input.model,
+    });
+    beat();
+    return decision;
   });
 }
 

@@ -16,6 +16,17 @@ export interface DecisionChoiceRequest {
   context?: string;
 }
 
+export const SCHEDULE_DECISION_CHOICE_UPDATE = "scheduleDecisionChoice";
+
+export interface DecisionChoiceActivityInput {
+  request: DecisionChoiceRequest;
+  model?: string;
+}
+
+export interface DecisionChoiceUpdateInput extends DecisionChoiceActivityInput {
+  taskQueue: string;
+}
+
 export interface DecisionAgentNormalizeInput {
   value: unknown;
   model?: string;

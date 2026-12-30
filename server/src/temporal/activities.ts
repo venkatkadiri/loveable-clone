@@ -18,6 +18,7 @@ export {
   runDesignerActivity,
   runBuilderActivity,
   runDecisionActivity,
+  runDecisionChoiceActivity,
 } from "./agent-activities";
 
 export async function createSandbox(projectId: string): Promise<string> {

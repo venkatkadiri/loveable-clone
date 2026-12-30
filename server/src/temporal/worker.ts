@@ -27,15 +27,37 @@ export async function main(): Promise<void> {
     maxActivitiesPerSecond: 2,
   });
 
+  // Dedicated worker for Decision Agent activity calls triggered from inside
+  // planner/designer/builder activities, so nested activity execution cannot
+  // exhaust the main worker's activity slots.
+  const decisionWorker = await Worker.create({
+    connection,
+    namespace: env.TEMPORAL_NAMESPACE,
+    taskQueue: env.TEMPORAL_DECISION_TASK_QUEUE,
+    activities: {
+      runDecisionChoiceActivity: activities.runDecisionChoiceActivity,
+    },
+    maxConcurrentActivityTaskExecutions: 4,
+    maxActivitiesPerSecond: 2,
+  });
+
   console.log(
     `Temporal worker listening on task queue "${env.TEMPORAL_TASK_QUEUE}" (${env.TEMPORAL_ADDRESS})`,
   );
+  console.log(
+    `Temporal decision worker listening on task queue "${env.TEMPORAL_DECISION_TASK_QUEUE}" (${env.TEMPORAL_ADDRESS})`,
+  );
 
   const shutdown = () => {
-    try {
-      worker.shutdown();
-    } catch (error) {
-      console.warn("Temporal worker shutdown skipped:", error);
+    for (const [name, runningWorker] of [
+      ["worker", worker],
+      ["decision worker", decisionWorker],
+    ] as const) {
+      try {
+        runningWorker.shutdown();
+      } catch (error) {
+        console.warn(`Temporal ${name} shutdown skipped:`, error);
+      }
     }
   };
 
@@ -43,7 +65,7 @@ export async function main(): Promise<void> {
   process.once("SIGINT", shutdown);
 
   try {
-    await worker.run();
+    await Promise.all([worker.run(), decisionWorker.run()]);
   } finally {
     process.off("SIGTERM", shutdown);
     process.off("SIGINT", shutdown);

@@ -7,7 +7,7 @@ import {
 } from "langchain";
 import { z } from "zod";
 
-import { runDecisionChoice } from "./run";
+import { executeDecisionChoice } from "./execute";
 import type { DecisionAgentOptions } from "./types";
 
 export const DECISION_TOOL_NAME = "askDecisionAgent";
@@ -48,7 +48,7 @@ export function createDecisionMiddleware(
       choices: string[];
       context?: string;
     }) => {
-      const decision = await runDecisionChoice(
+      const decision = await executeDecisionChoice(
         {
           requester: agentName,
           question,
