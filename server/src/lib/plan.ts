@@ -1,4 +1,7 @@
 import {
+  normalizeTodoWithDecisionAgent,
+  parsePlanMessageWithDecisionAgent,
+  parseTodosWithDecisionAgent,
   runDecisionAgent,
   type DecisionAgentOptions,
 } from "../agents/decision/run";
@@ -140,45 +143,17 @@ export function isTodoStatus(value: unknown): value is TodoStatus {
 
 export async function normalizeToDo(
   value: unknown,
-  defaultPhase: TodoPhase = "build",
+  _defaultPhase: TodoPhase = "build",
   options?: DecisionAgentOptions,
 ): Promise<TodoItem | null> {
-  if (value == null || typeof value !== "object" || Array.isArray(value)) {
-    return null;
-  }
-
-  const { content, status, phase } = value as {
-    content?: unknown;
-    status?: unknown;
-    phase?: unknown;
-  };
-
-  if (typeof content !== "string" || content.trim() === "") {
-    return null;
-  }
-
-  const parsedPhase = await parsePhase(phase, content, options);
-
-  return {
-    content,
-    status: isTodoStatus(status) ? status : "pending",
-    phase: parsedPhase,
-  };
+  return normalizeTodoWithDecisionAgent(value, options);
 }
 
 export async function parseTodos(
   value: unknown,
   options?: DecisionAgentOptions,
 ): Promise<TodoItem[]> {
-  if (!Array.isArray(value)) {
-    return [];
-  }
-
-  const todos = await Promise.all(
-    value.map((item) => normalizeToDo(item, "build", options)),
-  );
-
-  return todos.filter((item): item is TodoItem => Boolean(item));
+  return parseTodosWithDecisionAgent(value, options);
 }
 
 export async function parsePlannerTodos(
@@ -203,20 +178,7 @@ export async function parsePlanMessage(
   content: string,
   options?: DecisionAgentOptions,
 ): Promise<TodoItem[] | null> {
-  let parsed: Partial<PlanMessage>;
-
-  try {
-    parsed = JSON.parse(content) as Partial<PlanMessage>;
-  } catch {
-    return null;
-  }
-
-  if (parsed.kind !== PLAN_KIND) {
-    return null;
-  }
-
-  const todos = await parseTodos(parsed.todos, options);
-  return todos.length > 0 ? todos : null;
+  return parsePlanMessageWithDecisionAgent(content, options);
 }
 
 export function serializePlanMessage(
@@ -237,97 +199,48 @@ export function defaultPlan(prompt: string): TodoItem[] {
 
   return [
     {
-      content: `Design UX, information architecture, and layout for: ${request}. Phase: design`,
+      content: `Design UX, information architecture, and layout for: ${request}`,
       status: "pending",
       phase: "design",
     },
     {
       content:
-        "Scaffold the React + Tailwind boilerplate (entry, index.html/CSS) with src/App.tsx default export. Phase: build",
+        "Scaffold the React + Tailwind boilerplate (entry, index.html/CSS) with src/App.tsx default export",
       status: "pending",
       phase: "build",
     },
     {
       content:
-        "Implement focused UI components under src/components and wire them into App.tsx. Phase: build",
+        "Implement focused UI components under src/components and wire them into App.tsx",
       status: "pending",
       phase: "build",
     },
     {
       content:
-        "Build core interactions, state, and Tailwind styling polish for the main user flows. Phase: build",
+        "Build core interactions, state, and Tailwind styling polish for the main user flows",
       status: "pending",
       phase: "build",
     },
     {
       content:
-        "Review accessibility, responsive layout, and edge cases; verify fixes. Phase: review",
+        "Review accessibility, responsive layout, and edge cases; verify fixes",
       status: "pending",
       phase: "review",
     },
     {
       content:
-        "Preview export: verify preview build and summarize what was delivered. Phase: review",
+        "Preview export: verify preview build and summarize what was delivered",
       status: "pending",
       phase: "review",
     },
   ];
 }
 
-const PHASE_TAG_PATTERN = /\bphase\s*:\s*(design|build|review)\b/;
-
-const REVIEW_PHASE_PATTERN =
-  /\b(review|summary|export|verify|validation|preview|qa|q&a|quality|accessibility|a11y|audit|test|testing|edge cases|edge-case|typescript check|compile check|bundling)\b/i;
-const DESIGN_PHASE_PATTERN =
-  /\b(define|design|designing|ux|ui|ia|information architecture|architect|architecture|reason|reasoning|wireframe|mockup|prototype|visual identity|identity|palette|typography|spacing|radius|user flow|user-flow|layout|spec|planning|file map|component plan|structure plan|scoping)\b/i;
-const BUILD_PHASE_PATTERN =
-  /\b(build|implement|implementation|scaffold|boilerplate|develop|code|coding|wire|integrate|integration|tailwind|state|interaction|interactions|styling|style|polish|responsive|mobile|desktop|colors|touch targets|touch-target|lucide|icons|persist|localstorage|local storage|fetch|api|hook up|connect|add feature|create feature)\b/i;
-
-function phaseFromContentTag(
-  content: string,
-): Exclude<TodoPhase, "cancelled"> | null {
-  const match = content.toLowerCase().match(PHASE_TAG_PATTERN);
-  if (!match) {
-    return null;
-  }
-
-  return match[1] as Exclude<TodoPhase, "cancelled">;
-}
-
-function phaseFromContentKeywords(
-  content: string,
-): Exclude<TodoPhase, "cancelled"> {
-  const normalized = content.toLowerCase();
-
-  if (REVIEW_PHASE_PATTERN.test(normalized)) {
-    return "review";
-  }
-
-  if (DESIGN_PHASE_PATTERN.test(normalized)) {
-    return "design";
-  }
-
-  if (BUILD_PHASE_PATTERN.test(normalized)) {
-    return "build";
-  }
-
-  return "build";
-}
-
 export async function inferToDoPhase(
   content: string,
   options?: DecisionAgentOptions,
 ): Promise<Exclude<TodoPhase, "cancelled">> {
-  const fromTag = phaseFromContentTag(content);
-  if (fromTag) {
-    return fromTag;
-  }
-
-  try {
-    return await runDecisionAgent(content, options);
-  } catch {
-    return phaseFromContentKeywords(content);
-  }
+  return runDecisionAgent(content, options);
 }
 
 export async function parsePhase(

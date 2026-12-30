@@ -6,6 +6,7 @@ import { env } from "../../config/env";
 import { lastAssistantText, streamAgentValues } from "../shared/langchain";
 import { appendAgentMessage } from "../shared/handoff";
 import { runGuardedAgent } from "../../guardrails/pipeline";
+import { createDecisionMiddleware } from "../decision/middleware";
 import { formatDesignStepsForDesigner } from "./format-design-steps";
 
 export async function runDesigner(
@@ -28,6 +29,7 @@ export async function runDesigner(
         systemPrompt: DESIGNER_PROMPT,
         version: "v1",
         signal: input.signal,
+        middleware: [createDecisionMiddleware("designer")],
       });
 
       const history = input.thread;

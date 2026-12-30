@@ -22,6 +22,7 @@ import {
   streamAgentValues,
 } from "../shared/langchain";
 import { runGuardedAgent } from "../../guardrails/pipeline";
+import { createDecisionMiddleware } from "../decision/middleware";
 import { PLANNER_PROMPT } from "./prompt";
 
 function toLangChainMessages(messages: AgentChatMessage[]) {
@@ -62,7 +63,10 @@ export async function runPlanner(input: PlannerInput): Promise<PlannerResult> {
         systemPrompt: PLANNER_PROMPT,
         version: "v1",
         signal: input.signal,
-        middleware: [todoListMiddleware()],
+        middleware: [
+          todoListMiddleware(),
+          createDecisionMiddleware("planner"),
+        ],
       });
 
       const history = input.thread;

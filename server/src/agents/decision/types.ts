@@ -9,6 +9,13 @@ export interface DecisionAgentInput {
 
 export type DecisionAgentResult = Exclude<TodoPhase, "cancelled">;
 
+export interface DecisionChoiceRequest {
+  requester?: string;
+  question: string;
+  choices: string[];
+  context?: string;
+}
+
 export interface DecisionAgentNormalizeInput {
   value: unknown;
   model?: string;

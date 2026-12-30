@@ -11,6 +11,7 @@ import {
 } from "../shared/langchain";
 import { appendAgentMessage } from "../shared/handoff";
 import { runGuardedAgent } from "../../guardrails/pipeline";
+import { createDecisionMiddleware } from "../decision/middleware";
 
 export async function runBuilder(input: BuilderInput): Promise<BuilderResult> {
   if (!hasLlm()) {
@@ -46,6 +47,7 @@ export async function runBuilder(input: BuilderInput): Promise<BuilderResult> {
         systemPrompt: BUILDER_PROMPT,
         version: "v1",
         signal: input.signal,
+        middleware: [createDecisionMiddleware("builder")],
       });
 
       const fileListing = Object.keys(input.files).join(", ") || "[No files]";

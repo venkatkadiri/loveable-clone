@@ -1,8 +1,12 @@
 import { env } from "../../config/env";
 import type { TodoItem, TodoPhase } from "../../lib/plan";
 import { runGuardedAgent } from "../../guardrails/pipeline";
-import { DECISION_AGENT_PROMPT } from "./prompt";
-import type { DecisionAgentOptions, DecisionAgentResult } from "./types";
+import { DECISION_AGENT_PROMPT, DECISION_CHOICE_PROMPT } from "./prompt";
+import type {
+  DecisionAgentOptions,
+  DecisionAgentResult,
+  DecisionChoiceRequest,
+} from "./types";
 
 const PLAN_KIND = "plan";
 const TODO_STATUSES = [
@@ -11,19 +15,11 @@ const TODO_STATUSES = [
   "completed",
   "cancelled",
 ] as const;
-const TODO_PHASES = ["design", "build", "review", "cancelled"] as const;
 
 function isTodoStatus(value: unknown): value is TodoItem["status"] {
   return (
     typeof value === "string" &&
     (TODO_STATUSES as readonly string[]).includes(value)
-  );
-}
-
-function isTodoPhase(value: unknown): value is TodoPhase {
-  return (
-    typeof value === "string" &&
-    (TODO_PHASES as readonly string[]).includes(value)
   );
 }
 
@@ -157,6 +153,154 @@ export async function runDecisionAgent(
   }
 }
 
+function normalizeChoices(choices: string[]): string[] {
+  const seen = new Set<string>();
+  const normalized: string[] = [];
+
+  for (const choice of choices) {
+    if (typeof choice !== "string") continue;
+    const trimmed = choice.trim();
+    if (!trimmed || seen.has(trimmed)) continue;
+    seen.add(trimmed);
+    normalized.push(trimmed);
+  }
+
+  return normalized;
+}
+
+function formatDecisionRequest(
+  request: DecisionChoiceRequest,
+  choices: string[],
+): string {
+  const sections = [
+    `Requested by agent: ${request.requester?.trim() || "unknown agent"}`,
+    `Question: ${request.question.trim()}`,
+    `Allowed choices:\n${choices.map((choice, index) => `${index + 1}. ${choice}`).join("\n")}`,
+  ];
+
+  if (request.context?.trim()) {
+    sections.push(`Context:\n${request.context.trim()}`);
+  }
+
+  return sections.join("\n\n");
+}
+
+export async function requestDecisionChoice(
+  request: DecisionChoiceRequest,
+  options?: DecisionAgentOptions,
+): Promise<string> {
+  const question = request.question.trim();
+  if (!question) {
+    throw new Error("A decision question is required");
+  }
+
+  const choices = normalizeChoices(request.choices);
+  if (choices.length < 2) {
+    throw new Error("At least two distinct choices are required");
+  }
+
+  const apiKey = options?.apiKey ?? env.OPENAI_API_KEY;
+  if (!apiKey.trim()) {
+    throw new Error("OPENAI_API_KEY is not configured");
+  }
+
+  const fetchImpl = options?.fetchImpl ?? fetch;
+  const response = await fetchImpl(env.OPENAI_RESPONSES_URL, {
+    method: "POST",
+    headers: {
+      Authorization: `Bearer ${apiKey}`,
+      "Content-Type": "application/json",
+    },
+    body: JSON.stringify({
+      model: options?.model ?? env.OPENAI_PLANNING_MODEL,
+      input: [
+        { role: "system", content: DECISION_CHOICE_PROMPT },
+        {
+          role: "user",
+          content: formatDecisionRequest(
+            { ...request, question },
+            choices,
+          ),
+        },
+      ],
+      text: {
+        format: {
+          type: "json_schema",
+          name: "agent_decision",
+          strict: true,
+          schema: {
+            type: "object",
+            properties: {
+              decision: {
+                type: "string",
+                enum: choices,
+              },
+            },
+            required: ["decision"],
+            additionalProperties: false,
+          },
+        },
+      },
+    }),
+  });
+
+  if (!response.ok) {
+    const errorText = await response.text();
+    throw new DecisionApiError(response.status, errorText);
+  }
+
+  const payload = (await response.json()) as OpenAIResponsesResponse;
+  const outputText = extractOutputText(payload);
+  if (!outputText) {
+    throw new Error("OpenAI Responses API returned no text output.");
+  }
+
+  const decision = JSON.parse(outputText) as { decision?: unknown };
+  if (
+    typeof decision.decision === "string" &&
+    choices.includes(decision.decision)
+  ) {
+    return decision.decision;
+  }
+
+  throw new Error("Invalid decision value from Decision API");
+}
+
+export async function runDecisionChoice(
+  request: DecisionChoiceRequest,
+  options?: DecisionAgentOptions,
+): Promise<string> {
+  const choices = normalizeChoices(request.choices);
+  if (choices.length === 0) {
+    return "";
+  }
+
+  if (choices.length === 1) {
+    return choices[0];
+  }
+
+  try {
+    const guarded = await runGuardedAgent({
+      agentName: "decision",
+      input: [request.question, request.context ?? ""].join("\n"),
+      operation: () => requestDecisionChoice(request, options),
+      expectedShape: (result) => choices.includes(result),
+    });
+
+    console.log(
+      `[DecisionAgent] ${request.requester ?? "agent"} decided: ${guarded.result} (${request.question.trim()})`,
+    );
+
+    return guarded.result;
+  } catch (error) {
+    console.error(
+      `[DecisionAgent] Falling back to first choice (${choices[0]}):`,
+      error,
+    );
+    return choices[0];
+  }
+}
+
 export async function normalizeTodoWithDecisionAgent(
   value: unknown,
   options?: DecisionAgentOptions,
@@ -165,19 +309,18 @@ export async function normalizeTodoWithDecisionAgent(
     return null;
   }
 
-  const { content, status, phase } = value as {
+  const { content, status } = value as {
     content?: unknown;
     status?: unknown;
-    phase?: unknown;
   };
 
   if (typeof content !== "string" || content.trim() === "") {
     return null;
   }
 
-  const resolvedPhase = isTodoPhase(phase)
-    ? phase
-    : await runDecisionAgent(content, options);
+  // Every todo phase decision is routed through the Decision Agent.
+  // Callers (including the planner) cannot assign a phase directly.
+  const resolvedPhase = await runDecisionAgent(content, options);
 
   return {
     content,
