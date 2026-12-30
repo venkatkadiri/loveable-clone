@@ -1,6 +1,6 @@
 # syntax=docker/dockerfile:1
 
-FROM node:22-bookworm-slim AS deps
+FROM node:26-bookworm-slim AS deps
 # Prefer IPv4 during dependency installation; falls back to IPv6 when needed.
 ENV NODE_OPTIONS=--dns-result-order=ipv4first
 RUN npm install -g pnpm@11.5.0
@@ -13,7 +13,7 @@ COPY server/prisma ./server/prisma
 COPY server/prisma.config.ts ./server/prisma.config.ts
 RUN cd server && DATABASE_URL=postgresql://prisma:prisma@localhost:5432/prisma pnpm exec prisma generate
 
-FROM node:22-bookworm-slim AS runtime
+FROM node:26-bookworm-slim AS runtime
 # @temporalio/core-bridge ships glibc binaries (incompatible with Alpine/musl).
 # ca-certificates and OpenSSL are required for outbound HTTPS and Prisma.
 RUN apt-get update \

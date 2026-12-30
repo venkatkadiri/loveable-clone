@@ -17,7 +17,7 @@ For chart values, migrations, and advanced options, see
 
 Required for both paths:
 
-- **Node.js 22** (see `.nvmrc`) and **pnpm 11** (verified with `11.5.0`)
+- **Node.js 26** (see `.nvmrc`) and **pnpm 11** (verified with `11.5.0`)
 - **Docker Desktop** (or Docker Engine with Compose)
 - An **OpenAI API key** for the agent features (without one the API still starts
   and falls back to a default plan)

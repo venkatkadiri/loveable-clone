@@ -42,7 +42,7 @@ The server image runs both processes (the worker overrides the command):
 - API: `node --import tsx src/index.ts`
 - Worker: `node --import tsx src/temporal/worker.ts`
 
-The server image uses Debian `node:22-bookworm-slim` rather than Alpine because
+The server image uses Debian `node:26-bookworm-slim` rather than Alpine because
 the Temporal worker's native `@temporalio/core-bridge` binary requires glibc;
 it fails to load on musl-based Alpine. `ca-certificates` and `openssl` are
 installed for OpenAI HTTPS calls and Prisma's query engine.
