@@ -4,6 +4,7 @@ import { env } from "../config/env";
 import { retryWithExponentialBackoff } from "../utils/retry";
 import {
   codeAgentWorkflow,
+  amendCodeAgentWorkflow,
   pingWorkflow,
   type CodeAgentInput,
 } from "./workflows";
@@ -72,6 +73,21 @@ export async function startCodeAgentAsync(
   const client = await connect();
 
   await client.workflow.start(codeAgentWorkflow, {
+    taskQueue: env.TEMPORAL_TASK_QUEUE,
+    workflowId,
+    args: [input],
+  });
+
+  return workflowId;
+}
+
+export async function startAmendCodeAgentAsync(
+  input: CodeAgentInput,
+  workflowId = createCodeAgentWorkflowId(input.projectId),
+): Promise<string> {
+  const client = await connect();
+
+  await client.workflow.start(amendCodeAgentWorkflow, {
     taskQueue: env.TEMPORAL_TASK_QUEUE,
     workflowId,
     args: [input],

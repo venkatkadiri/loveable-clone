@@ -65,6 +65,17 @@ export interface CodeAgentInput {
 }
 
 export async function codeAgentWorkflow(input: CodeAgentInput) {
+  return runCodeAgentWorkflow(input, "create");
+}
+
+export async function amendCodeAgentWorkflow(input: CodeAgentInput) {
+  return runCodeAgentWorkflow(input, "amend");
+}
+
+async function runCodeAgentWorkflow(
+  input: CodeAgentInput,
+  mode: "create" | "amend",
+) {
   registerDecisionChoiceUpdateHandler();
 
   let approval: "pending" | "approved" | "rejected" = "approved";
@@ -132,7 +143,7 @@ export async function codeAgentWorkflow(input: CodeAgentInput) {
   state = await runBuilderActivity({
     ...createAgentBasePayload(input, state, sandboxId),
     task:
-      Object.keys(existingFiles).length > 0
+      mode === "amend"
         ? "Amend the existing app to satisfy the latest user request. Preserve unrelated behavior and make targeted changes only."
         : "Build the complete React + Tailwind app from the design document.",
   });

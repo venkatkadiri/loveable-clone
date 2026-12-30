@@ -4,7 +4,7 @@ import {
   findMessagesByProjectId,
 } from "../repository/message.repository";
 import { findProjectById } from "../repository/project.repository";
-import { startCodeAgentAsync } from "../temporal/client";
+import { startAmendCodeAgentAsync } from "../temporal/client";
 
 export async function getMessagesByProjectId(projectId: string) {
   return findMessagesByProjectId(projectId);
@@ -22,7 +22,7 @@ export async function addMessageToProject(
 
   const message = await createMessage({ projectId, content });
 
-  void startCodeAgentAsync({ projectId, prompt: content }).catch((error) => {
+  void startAmendCodeAgentAsync({ projectId, prompt: content }).catch((error) => {
     console.error("Failed to start code agent workflow:", error);
   });
 
