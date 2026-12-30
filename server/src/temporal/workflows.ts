@@ -4,7 +4,7 @@ import {
   defineSignal,
   proxyActivities,
   setHandler,
-  uuid4,
+  workflowInfo,
 } from "@temporalio/workflow";
 
 import type * as activities from "./activities";
@@ -30,6 +30,16 @@ const {
   heartbeatTimeout: "30 seconds",
   retry: {
     maximumAttempts: 3,
+  },
+});
+const { publishOutputPullRequest } = proxyActivities<typeof activities>({
+  startToCloseTimeout: "10 minutes",
+  heartbeatTimeout: "30 seconds",
+  retry: {
+    initialInterval: "1 second",
+    backoffCoefficient: 2,
+    maximumInterval: "30 seconds",
+    maximumAttempts: 5,
   },
 });
 const { classifyPhaseActivity } = proxyActivities<typeof activities>({
@@ -168,10 +178,25 @@ async function runCodeAgentWorkflow(
     createAgentBasePayload(input, state, sandboxId),
   );
 
-  const title = await generateTitle(state.summary);
+  let finalSummary = state.summary;
+  try {
+    const publication = await publishOutputPullRequest({
+      projectId: input.projectId,
+      workflowId: workflowInfo().workflowId,
+      sandboxId,
+      files: state.files,
+    });
+    if (publication.status === "published") {
+      finalSummary += `\n\nOutput pull request: ${publication.pullRequestUrl}`;
+    }
+  } catch (error) {
+    finalSummary += `\n\nGitHub output publishing failed: ${error instanceof Error ? error.message : String(error)}`;
+  }
+
+  const title = await generateTitle(finalSummary);
   await saveResult({
     projectId: input.projectId,
-    content: state.summary,
+    content: finalSummary,
     title: title,
     sandboxUrl: sandboxId,
     files: {

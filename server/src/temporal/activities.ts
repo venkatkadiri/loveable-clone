@@ -8,6 +8,11 @@ import { runLlmPrompt } from "../lib/llm";
 import { ApplicationFailure } from "@temporalio/activity";
 import { DecisionApiError, requestDecisionPhase } from "../agents/decision/run";
 import type { DecisionAgentResult } from "../agents/decision/types";
+import {
+  GitHubBackpressureError,
+  type OutputPublishResult,
+} from "../lib/github-publish";
+import { publishOutputPullRequest as publishOutputPullRequestImpl } from "../lib/github-publish";
 import { runGuardedAgent } from "../guardrails/pipeline";
 import { withHeartbeat } from "./agent-activities";
 
@@ -36,6 +41,31 @@ export async function loadSandboxFiles(
 ): Promise<FileCollection> {
   return readSandboxTree(projectId);
 }
+
+export async function publishOutputPullRequest(input: {
+  projectId: string;
+  workflowId: string;
+  sandboxId: string;
+  files: FileCollection;
+}): Promise<OutputPublishResult> {
+  return withHeartbeat(async (beat) => {
+    beat();
+    try {
+      const result = await publishOutputPullRequestImpl(input);
+      beat();
+      return result;
+    } catch (error) {
+      if (error instanceof GitHubBackpressureError) {
+        throw ApplicationFailure.nonRetryable(
+          error.message,
+          "GITHUB_RATE_LIMITED",
+        );
+      }
+      throw error;
+    }
+  });
+}
+
 export async function generateTitle(summary: string): Promise<string> {
   return withHeartbeat(async (beat) => {
     beat();

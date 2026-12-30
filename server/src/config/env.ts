@@ -27,6 +27,17 @@ export const env = {
   DATABASE_URL: process.env.DATABASE_URL ?? "",
   NODE_ENV: process.env.NODE_ENV ?? "development",
   E2B_API_KEY: process.env.E2B_API_KEY ?? "",
+  GITHUB_TOKEN: process.env.GITHUB_TOKEN ?? "",
+  GITHUB_REPOSITORY: process.env.GITHUB_REPOSITORY ?? "",
+  GITHUB_BASE_BRANCH: (process.env.GITHUB_BASE_BRANCH ?? "main").trim(),
+  GITHUB_OUTPUT_REPO_WORKDIR: (
+    process.env.GITHUB_OUTPUT_REPO_WORKDIR ??
+    "/home/user/lovable-output-repo"
+  ).trim(),
+  GITHUB_OUTPUT_SANDBOX_TIMEOUT_MS: parsePositiveInteger(
+    process.env.GITHUB_OUTPUT_SANDBOX_TIMEOUT_MS,
+    5 * 60 * 1_000,
+  ),
   OPENAI_API_KEY: process.env.OPENAI_API_KEY ?? "",
   OPENAI_RESPONSES_URL: (
     process.env.OPENAI_RESPONSES_URL ?? "https://api.openai.com/v1/responses"
@@ -47,3 +58,8 @@ export const env = {
     process.env.TEMPORAL_DECISION_TASK_QUEUE ??
     `${temporalTaskQueue}-decisions`,
 } as const;
+
+function parsePositiveInteger(raw: string | undefined, fallback: number): number {
+  const parsed = Number.parseInt(raw ?? "", 10);
+  return Number.isSafeInteger(parsed) && parsed > 0 ? parsed : fallback;
+}

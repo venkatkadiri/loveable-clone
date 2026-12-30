@@ -61,7 +61,19 @@ OPENAI_MODEL=gpt-4o-mini
 OPENAI_PLANNING_MODEL=gpt-4o-mini
 OPENAI_RESPONSES_URL=https://api.openai.com/v1/responses
 OPENAI_REASONING_EFFORT=medium
+
+# Optional: open a PR containing generated files under output/<projectId>/
+GITHUB_REPOSITORY=owner/repository
+GITHUB_BASE_BRANCH=main
+GITHUB_TOKEN=github_pat_your_fine_grained_token
+GITHUB_OUTPUT_REPO_WORKDIR=/home/user/lovable-output-repo
+GITHUB_OUTPUT_SANDBOX_TIMEOUT_MS=300000
 ```
+
+The GitHub token can be limited to the target repository. It needs repository
+Contents read/write access for branch pushes and Pull requests write access for
+opening the PR. Generated pull requests are checked to contain changes only
+under `output/<projectId>/`; the `server/` directory is never staged.
 
 ### 3. Generate the Prisma client
 
