@@ -21,6 +21,7 @@ export async function pingWorkflow(name: string): Promise<string> {
 }
 const {
   createSandbox,
+  loadSandboxFiles,
   saveResult,
   generateTitle,
   loadMessages,
@@ -99,6 +100,7 @@ export async function codeAgentWorkflow(input: CodeAgentInput) {
   }
 
   const sandboxId = await createSandbox(input.projectId);
+  const existingFiles = await loadSandboxFiles(input.projectId);
   const previousMessages = await loadMessages(input.projectId);
 
   const thread =
@@ -109,6 +111,7 @@ export async function codeAgentWorkflow(input: CodeAgentInput) {
   let state: WorkflowPipelineState = emptyPipelineState(
     thread as WorkflowAgentMessage[],
   );
+  state.files = existingFiles;
 
   const summary =
     input.prompt.trim() || "Build a useful product prototype";
@@ -128,7 +131,10 @@ export async function codeAgentWorkflow(input: CodeAgentInput) {
 
   state = await runBuilderActivity({
     ...createAgentBasePayload(input, state, sandboxId),
-    task: "build the full React + tailwind app from the design document",
+    task:
+      Object.keys(existingFiles).length > 0
+        ? "Amend the existing app to satisfy the latest user request. Preserve unrelated behavior and make targeted changes only."
+        : "Build the complete React + Tailwind app from the design document.",
   });
 
   state = await runDecisionActivity(

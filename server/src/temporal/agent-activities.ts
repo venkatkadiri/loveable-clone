@@ -176,6 +176,7 @@ export async function runBuilderActivity(
     });
 
     const result = await runBuilder({
+      prompt: input.prompt,
       sandboxId: input.sandboxId,
       task: input.task,
       design: input.state.designNotes,

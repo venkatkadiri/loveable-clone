@@ -62,6 +62,7 @@ export async function runBuilder(input: BuilderInput): Promise<BuilderResult> {
       const fileListing = Object.keys(input.files).join(", ") || "[No files]";
 
       const contextTillNow = `
+    Latest User Request:\n${input.prompt}\n\n
     Task:\n${input.task}\n\n
     Existing Files: ${fileListing}\n\n
     Design: \n${input.design}\n\n

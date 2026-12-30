@@ -39,6 +39,7 @@ export interface DesignerResult {
 }
 
 export interface BuilderInput extends AgentRunHooks {
+  prompt: string;
   todos: TodoItem[];
   thread: AgentChatMessage[];
   sandboxId: string;
